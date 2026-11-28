@@ -204,27 +204,60 @@ public class ResumeAnalysisService implements DataParticipant, AnalysisApi {
     @Transactional(readOnly = true)
     public java.util.Optional<CompletedAnalysisSnapshot> latestCompletedAnalysis(UUID ownerId) {
         return analysisRepo.findFirstByOwnerIdAndStatusOrderByCreatedAtDesc(ownerId, AnalysisStatus.COMPLETED.name())
-            .map(e -> new CompletedAnalysisSnapshot(
-                e.getId(),
-                e.getFileId(),
-                e.getFileName(),
-                e.getTargetRole(),
-                e.getOverallScore() != null ? e.getOverallScore() : 0,
-                e.getAtsScore() != null ? e.getAtsScore() : 0,
-                e.getContentScore() != null ? e.getContentScore() : 0,
-                e.getFormattingScore() != null ? e.getFormattingScore() : 0,
-                e.getJdMatchScore(),
-                e.getStrengths(),
-                e.getAreasToImprove(),
-                e.getKeywords(),
-                e.getMissingKeywords(),
-                e.getScoreDetails(),
-                e.getSections(),
-                e.getExtractedText(),
-                e.isOcrUsed(),
-                e.isAiEnhanced(),
-                e.updatedAt != null ? e.updatedAt : e.createdAt
+            .map(this::toSnapshot);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<CompletedAnalysisSnapshot> completedAnalysisById(UUID ownerId, UUID analysisId) {
+        return analysisRepo.findByIdAndOwnerId(analysisId, ownerId)
+            .filter(e -> AnalysisStatus.COMPLETED.name().equals(e.getStatus()))
+            .map(this::toSnapshot);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<UploadedFileData> uploadedFile(UUID ownerId, UUID fileId) {
+        return uploadRepo.findByIdAndOwnerId(fileId, ownerId)
+            .map(u -> new UploadedFileData(
+                u.getId(),
+                u.getFileName(),
+                u.getMimeType(),
+                u.getFileSize(),
+                u.getSha256(),
+                u.getContentBytes()
             ));
+    }
+
+    @Override
+    @Transactional
+    public UploadedFileData storeUploadedFile(UUID ownerId, byte[] bytes, String mimeType, String fileName) {
+        UploadOutput out = uploadResume(ownerId, bytes, mimeType, fileName);
+        return new UploadedFileData(out.fileId(), out.fileName(), out.mimeType(), out.fileSize(), out.sha256(), bytes);
+    }
+
+    private CompletedAnalysisSnapshot toSnapshot(ResumeAnalysisEntity e) {
+        return new CompletedAnalysisSnapshot(
+            e.getId(),
+            e.getFileId(),
+            e.getFileName(),
+            e.getTargetRole(),
+            e.getOverallScore() != null ? e.getOverallScore() : 0,
+            e.getAtsScore() != null ? e.getAtsScore() : 0,
+            e.getContentScore() != null ? e.getContentScore() : 0,
+            e.getFormattingScore() != null ? e.getFormattingScore() : 0,
+            e.getJdMatchScore(),
+            e.getStrengths(),
+            e.getAreasToImprove(),
+            e.getKeywords(),
+            e.getMissingKeywords(),
+            e.getScoreDetails(),
+            e.getSections(),
+            e.getExtractedText(),
+            e.isOcrUsed(),
+            e.isAiEnhanced(),
+            e.updatedAt != null ? e.updatedAt : e.createdAt
+        );
     }
 
     @Override

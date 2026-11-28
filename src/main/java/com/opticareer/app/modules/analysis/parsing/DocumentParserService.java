@@ -37,9 +37,44 @@ import org.springframework.stereotype.Service;
 @Service
 public class DocumentParserService {
 
+    public static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
+    public static final Set<String> SUPPORTED_MIME_TYPES = Set.of(
+        "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/msword",
+        "application/vnd.oasis.opendocument.text",
+        "application/rtf",
+        "image/png",
+        "image/jpeg",
+        "image/tiff"
+    );
+
     private static final Logger log = LoggerFactory.getLogger(DocumentParserService.class);
     private static final String PARSER_VERSION = "2.0.0";
     private static final int MIN_TEXT_CHARS = 50;
+
+    public static String normalizeMimeType(String contentType, String fileName) {
+        String normalizedType = contentType != null ? contentType.toLowerCase(Locale.ROOT).trim() : "";
+        if (normalizedType.equals("text/rtf")) return "application/rtf";
+        if (normalizedType.equals("image/x-png")) return "image/png";
+        if (normalizedType.equals("image/pjpeg") || normalizedType.equals("image/jpg")) return "image/jpeg";
+        if (normalizedType.equals("application/octet-stream") || normalizedType.isBlank()) {
+            String lowerName = fileName != null ? fileName.toLowerCase(Locale.ROOT) : "";
+            if (lowerName.endsWith(".pdf")) return "application/pdf";
+            if (lowerName.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            if (lowerName.endsWith(".doc")) return "application/msword";
+            if (lowerName.endsWith(".odt")) return "application/vnd.oasis.opendocument.text";
+            if (lowerName.endsWith(".rtf")) return "application/rtf";
+            if (lowerName.endsWith(".png")) return "image/png";
+            if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) return "image/jpeg";
+            if (lowerName.endsWith(".tif") || lowerName.endsWith(".tiff")) return "image/tiff";
+        }
+        return normalizedType;
+    }
+
+    public static boolean isSupportedMimeType(String mimeType) {
+        return mimeType != null && SUPPORTED_MIME_TYPES.contains(mimeType);
+    }
 
     public ParsedDocument parse(byte[] data, String mimeType) {
         long start = System.nanoTime();

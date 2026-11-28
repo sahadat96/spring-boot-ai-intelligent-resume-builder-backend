@@ -37,6 +37,12 @@ public class OpenApiConfiguration {
 
                     ### Workspace Dashboard Contract
                     - **Aggregated Snapshot:** `GET /api/v1/dashboard` synthesizes the user's profile, billing plan, latest completed resume analysis, top best-fit roles, biggest match-lift opportunity, profile highlights, and recommended next moves in a single call.
+
+                    ### Resume Builder, Templates, Quick Tailor & Export Contract
+                    - **Templates Catalog:** `GET /api/v1/resume-templates` returns 6 ATS-compatible templates with design tokens and crisp backend SVG thumbnails (`/api/v1/resume-templates/{code}/preview.svg`).
+                    - **8-Step Guided Builder & Live ATS Scoring:** `POST /api/v1/resumes` / `PUT /api/v1/resumes/{id}` persist structured drafts with immutable `resume.resume_versions` snapshots and deterministic live ATS scoring. Interactive wizard assistants cover bullet improvement, skill suggestions, project structuring, career target suggestions, and summary generation.
+                    - **Quick Tailor:** `POST /api/v1/resumes/quick-tailor` parses uploaded PDF/DOCX/image resumes (`PDFBox -> Tika -> Tesseract`), evaluates `scoreBefore`, applies truth-preserving tailoring toward the target JD, creates an independent tailored resume without altering the original upload, and computes `scoreAfter` + transparent change log.
+                    - **PDF & DOCX Export:** `POST /api/v1/resumes/{id}/export` and `GET /api/v1/resumes/{id}/download?format=PDF|DOCX` render downloadable, single-column ATS-readable PDFs (Apache PDFBox) and editable Word `.docx` files (Apache POI) matched to the active template.
                     """))
         .components(
             new Components()
@@ -65,9 +71,9 @@ public class OpenApiConfiguration {
                                           .replaceAll("^_|_$", "")));
                   boolean open =
                       (path.startsWith("/api/v1/auth/") && !AUTHENTICATED_AUTH_PATHS.contains(path))
+                          || path.startsWith("/api/v1/resume-templates")
                           || java.util.Set.of(
                                   "/api/v1/billing/plans",
-                                  "/api/v1/resume-templates",
                                   "/api/v1/cover-letter-templates",
                                   "/api/v1/webhooks/stripe")
                               .contains(path);

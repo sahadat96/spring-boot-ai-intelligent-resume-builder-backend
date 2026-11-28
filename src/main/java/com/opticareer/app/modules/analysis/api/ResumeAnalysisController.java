@@ -5,6 +5,7 @@ import com.opticareer.app.modules.analysis.application.ResumeAnalysisService.Ana
 import com.opticareer.app.modules.analysis.application.ResumeAnalysisService.HistoryItem;
 import com.opticareer.app.modules.analysis.application.ResumeAnalysisService.UploadOutput;
 import com.opticareer.app.modules.analysis.domain.AiSuggestion;
+import com.opticareer.app.modules.analysis.parsing.DocumentParserService;
 import com.opticareer.app.platform.json.Json;
 import com.opticareer.app.shared.error.DomainException;
 import com.opticareer.app.shared.error.ErrorCode;
@@ -25,7 +26,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -51,22 +51,6 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequestMapping("/api/v1/resume-analysis")
 public class ResumeAnalysisController {
-
-    private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
-    private static final Set<String> ALLOWED_TYPES = Set.of(
-        "application/pdf",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/msword",
-        "application/vnd.oasis.opendocument.text",
-        "application/rtf",
-        "text/rtf",
-        "image/png",
-        "image/x-png",
-        "image/jpeg",
-        "image/jpg",
-        "image/pjpeg",
-        "image/tiff"
-    );
 
     private final ResumeAnalysisService service;
     private final Json json;
@@ -514,15 +498,15 @@ public class ResumeAnalysisController {
         if (file == null || file.isEmpty()) {
             throw DomainException.invalid("File is empty.");
         }
-        if (file.getSize() > MAX_FILE_SIZE) {
+        if (file.getSize() > DocumentParserService.MAX_FILE_SIZE_BYTES) {
             throw DomainException.invalid("File size exceeds 10 MB limit.");
         }
 
         String rawContentType = file.getContentType();
         String fileName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "resume";
-        String resolvedMime = resolveMimeType(rawContentType, fileName);
+        String resolvedMime = DocumentParserService.normalizeMimeType(rawContentType, fileName);
 
-        if (!ALLOWED_TYPES.contains(resolvedMime)) {
+        if (!DocumentParserService.isSupportedMimeType(resolvedMime)) {
             throw new DomainException(ErrorCode.UNSUPPORTED_FORMAT,
                 "Unsupported file type: " + rawContentType + ". Accepted: PDF, DOCX, DOC, ODT, RTF, PNG, JPEG, TIFF.");
         }
@@ -531,31 +515,6 @@ public class ResumeAnalysisController {
         } catch (IOException e) {
             throw new DomainException(ErrorCode.ANALYSIS_FAILED, "Could not read uploaded file bytes.");
         }
-    }
-
-    private String resolveMimeType(String contentType, String fileName) {
-        String normalizedType = contentType != null ? contentType.toLowerCase(Locale.ROOT).trim() : "";
-        if (normalizedType.equals("text/rtf")) {
-            return "application/rtf";
-        }
-        if (normalizedType.equals("image/x-png")) {
-            return "image/png";
-        }
-        if (normalizedType.equals("image/pjpeg")) {
-            return "image/jpeg";
-        }
-        if (normalizedType.equals("application/octet-stream") || normalizedType.isBlank()) {
-            String lowerName = fileName.toLowerCase(Locale.ROOT);
-            if (lowerName.endsWith(".pdf")) return "application/pdf";
-            if (lowerName.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-            if (lowerName.endsWith(".doc")) return "application/msword";
-            if (lowerName.endsWith(".odt")) return "application/vnd.oasis.opendocument.text";
-            if (lowerName.endsWith(".rtf")) return "application/rtf";
-            if (lowerName.endsWith(".png")) return "image/png";
-            if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) return "image/jpeg";
-            if (lowerName.endsWith(".tif") || lowerName.endsWith(".tiff")) return "image/tiff";
-        }
-        return normalizedType;
     }
 
     private record ValidatedFile(byte[] bytes, String mimeType, String fileName) {}

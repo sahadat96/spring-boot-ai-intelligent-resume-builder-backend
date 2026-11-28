@@ -14,9 +14,24 @@ public interface AnalysisApi {
 
     Optional<CompletedAnalysisSnapshot> latestCompletedAnalysis(UUID ownerId);
 
+    Optional<CompletedAnalysisSnapshot> completedAnalysisById(UUID ownerId, UUID analysisId);
+
     Optional<LatestStatus> latestAnalysisStatus(UUID ownerId);
 
     long completedAnalysisCount(UUID ownerId);
+
+    Optional<UploadedFileData> uploadedFile(UUID ownerId, UUID fileId);
+
+    UploadedFileData storeUploadedFile(UUID ownerId, byte[] bytes, String mimeType, String fileName);
+
+    record UploadedFileData(
+        UUID fileId,
+        String fileName,
+        String mimeType,
+        long fileSize,
+        String sha256,
+        byte[] contentBytes
+    ) {}
 
     record CompletedAnalysisSnapshot(
         UUID analysisId,

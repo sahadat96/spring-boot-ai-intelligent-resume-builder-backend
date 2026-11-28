@@ -97,6 +97,12 @@ class OpenApiDocumentationTest {
     assertThat(response).contains("CareerSnapshotDto");
     assertThat(response).contains("BiggestOpportunityDto");
     assertThat(response).contains("BestFitRoleDto");
+    assertThat(response).contains("/api/v1/resume-templates");
+    assertThat(response).contains("/api/v1/resumes");
+    assertThat(response).contains("/api/v1/resumes/quick-tailor");
+    assertThat(response).contains("/api/v1/resumes/{id}/download");
+    assertThat(response).contains("/api/v1/resumes/assist/structure-project");
+    assertThat(response).contains("AuthResponse");
   }
 
   @Test
