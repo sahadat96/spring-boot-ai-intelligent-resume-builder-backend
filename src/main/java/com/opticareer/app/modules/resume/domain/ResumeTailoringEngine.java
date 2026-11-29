@@ -183,7 +183,7 @@ public class ResumeTailoringEngine {
             ));
         }
 
-        return new SkillsSection(reorderedCore, sourceSkills.professionalSkills(), sourceSkills.languages());
+        return new SkillsSection(reorderedCore, sourceSkills.professionalSkills(), sourceSkills.languages(), sourceSkills.skillCategories());
     }
 
     private List<ExperienceItem> tailorExperience(
@@ -219,7 +219,7 @@ public class ResumeTailoringEngine {
                 item.id(), item.jobTitle(), item.company(), item.employmentType(),
                 item.customEmploymentType(), item.location(), item.startMonth(),
                 item.startYear(), item.endMonth(), item.endYear(), item.currentlyWorking(),
-                sorted
+                sorted, item.contextNote()
             ));
         }
 

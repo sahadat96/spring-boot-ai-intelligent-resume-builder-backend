@@ -62,7 +62,7 @@ public class ResumeTemplateController {
     })
     @GetMapping("/{code}")
     public ResponseEntity<TemplateView> getTemplate(
-            @Parameter(description = "Template code (e.g. MINIMAL_ATS, MODERN_PROFESSIONAL, EXECUTIVE_LUXURY, SILICON_VALLEY, CREATIVE_PROFESSIONAL, CLASSIC_ACADEMIC)")
+            @Parameter(description = "Template code (e.g. ATS_MODERN_PROFESSIONAL, MINIMAL_ATS, MODERN_PROFESSIONAL, EXECUTIVE_LUXURY, SILICON_VALLEY, CREATIVE_PROFESSIONAL)")
             @PathVariable String code) {
         return ResponseEntity.ok()
             .cacheControl(CacheControl.maxAge(10, TimeUnit.MINUTES).cachePublic())

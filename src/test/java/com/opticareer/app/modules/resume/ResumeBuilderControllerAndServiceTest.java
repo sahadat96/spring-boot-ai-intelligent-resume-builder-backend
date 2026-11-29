@@ -120,15 +120,16 @@ class ResumeBuilderControllerAndServiceTest {
         mockMvc.perform(get("/api/v1/resume-templates"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(6))
-            .andExpect(jsonPath("$[0].code").value("MINIMAL_ATS"))
-            .andExpect(jsonPath("$[0].previewUrl").value("/api/v1/resume-templates/MINIMAL_ATS/preview.svg"))
-            .andExpect(jsonPath("$[0].layoutConfig.accentColor").value("#111827"))
-            .andExpect(jsonPath("$[5].code").value("CLASSIC_ACADEMIC"));
+            .andExpect(jsonPath("$[0].code").value("ATS_MODERN_PROFESSIONAL"))
+            .andExpect(jsonPath("$[0].name").value("ATS Modern Professional"))
+            .andExpect(jsonPath("$[0].previewUrl").value("/api/v1/resume-templates/ATS_MODERN_PROFESSIONAL/preview.svg"))
+            .andExpect(jsonPath("$[0].layoutConfig.accentColor").value("#1E4E79"))
+            .andExpect(jsonPath("$[5].code").value("CREATIVE_PROFESSIONAL"));
 
-        mockMvc.perform(get("/api/v1/resume-templates/MODERN_PROFESSIONAL/preview.svg"))
+        mockMvc.perform(get("/api/v1/resume-templates/ATS_MODERN_PROFESSIONAL/preview.svg"))
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith("image/svg+xml"))
-            .andExpect(content().string(org.hamcrest.Matchers.containsString("Modern Professional")));
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("ATS Modern Professional")));
     }
 
     @Test
@@ -242,7 +243,7 @@ class ResumeBuilderControllerAndServiceTest {
                 .principal(auth))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.resume.type").value("TAILORED"))
-            .andExpect(jsonPath("$.resume.templateCode").value("MODERN_PROFESSIONAL"))
+            .andExpect(jsonPath("$.resume.templateCode").value("ATS_MODERN_PROFESSIONAL"))
             .andExpect(jsonPath("$.scoreBefore").isNumber())
             .andExpect(jsonPath("$.scoreAfter").isNumber())
             .andExpect(jsonPath("$.changeLog").isArray());

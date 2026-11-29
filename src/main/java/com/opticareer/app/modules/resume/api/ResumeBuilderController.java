@@ -65,7 +65,7 @@ public class ResumeBuilderController {
         @Schema(description = "Optional custom resume title", example = "Sahadat Hossain — DevOps Engineer", maxLength = 150)
         @Size(max = 150) String title,
 
-        @Schema(description = "Selected template code (defaults to MINIMAL_ATS)", example = "MODERN_PROFESSIONAL")
+        @Schema(description = "Selected template code (defaults to ATS_MODERN_PROFESSIONAL)", example = "ATS_MODERN_PROFESSIONAL")
         @Size(max = 50) String templateCode,
 
         @Schema(description = "Target role headline", example = "DevOps Engineer", maxLength = 150)
@@ -83,7 +83,7 @@ public class ResumeBuilderController {
         @Schema(description = "Resume title", example = "Sahadat Hossain — DevOps Engineer", maxLength = 150)
         @Size(max = 150) String title,
 
-        @Schema(description = "Template code (switches preview and future exports immediately)", example = "SILICON_VALLEY")
+        @Schema(description = "Template code (switches preview and future exports immediately)", example = "ATS_MODERN_PROFESSIONAL")
         @Size(max = 50) String templateCode,
 
         @Schema(description = "Workflow status", example = "DRAFT", allowableValues = {"DRAFT", "READY", "ARCHIVED"})
@@ -98,7 +98,7 @@ public class ResumeBuilderController {
         @Schema(description = "Optional job posting link", maxLength = 500)
         @Size(max = 500) String targetJobUrl,
 
-        @Schema(description = "Full structured resume content payload (contact, summary, education, skills, experience, projects, careerTarget, certifications)")
+        @Schema(description = "Full structured resume content payload (contact, summary, education, skills, experience, projects, careerTarget, certifications, professionalTraining)")
         ResumeContent content,
 
         @Schema(description = "Force creation of a named immutable version snapshot even if content JSON did not change", example = "false")
@@ -137,7 +137,7 @@ public class ResumeBuilderController {
         @Schema(description = "Optional job posting URL", example = "https://careers.company.com/job/devops", maxLength = 500)
         @Size(max = 500) String jobPostingUrl,
 
-        @Schema(description = "Preferred output template code (defaults to MODERN_PROFESSIONAL)", example = "MODERN_PROFESSIONAL")
+        @Schema(description = "Preferred output template code (defaults to ATS_MODERN_PROFESSIONAL)", example = "ATS_MODERN_PROFESSIONAL")
         @Size(max = 50) String templateCode,
 
         @Schema(description = "Optional custom title for the generated tailored resume", maxLength = 150)
@@ -221,7 +221,7 @@ public class ResumeBuilderController {
         @Schema(description = "Output format: PDF or DOCX", example = "PDF", allowableValues = {"PDF", "DOCX"})
         String format,
 
-        @Schema(description = "Optional template override for this export (defaults to resume's current templateCode)", example = "MODERN_PROFESSIONAL")
+        @Schema(description = "Optional template override for this export (defaults to resume's current templateCode)", example = "ATS_MODERN_PROFESSIONAL")
         @Size(max = 50) String templateCode
     ) {}
 

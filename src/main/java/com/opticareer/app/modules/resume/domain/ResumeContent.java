@@ -1,23 +1,40 @@
 package com.opticareer.app.modules.resume.domain;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Canonical schema v1 JSONB structure persisted in {@code resume.resumes.current_content}
  * and immutable {@code resume.resume_versions.content}. Maps 1-to-1 with the 8-step
- * Resume Builder wizard and Live Preview pane.
+ * Resume Builder wizard, Live Preview pane, and categorized ATS Modern Professional format.
  */
+@Schema(name = "ResumeContent", description = "Complete structured resume payload stored cleanly in JSONB and rendered 1-to-1 across Live Preview, PDF, and DOCX")
 public record ResumeContent(
     Contact contact,
+    @Schema(description = "Professional summary text", example = "DevOps and cloud infrastructure engineer with AWS, Terraform, Docker, Kubernetes, and CI/CD experience.")
     String summary,
     List<EducationItem> education,
     SkillsSection skills,
     List<ExperienceItem> experience,
     List<ProjectItem> projects,
     CareerTarget careerTarget,
-    List<CertificationItem> certifications
+    List<CertificationItem> certifications,
+    @Schema(description = "Optional dot-separated items for PROFESSIONAL TRAINING section (e.g. RHCE, Docker, CCNA)", example = "[\"RHCE\", \"Docker\", \"CCNA Routing & Switching\"]")
+    List<String> professionalTraining
 ) {
+    public ResumeContent(
+        Contact contact,
+        String summary,
+        List<EducationItem> education,
+        SkillsSection skills,
+        List<ExperienceItem> experience,
+        List<ProjectItem> projects,
+        CareerTarget careerTarget,
+        List<CertificationItem> certifications
+    ) {
+        this(contact, summary, education, skills, experience, projects, careerTarget, certifications, List.of());
+    }
 
     public static ResumeContent empty() {
         return new ResumeContent(
@@ -28,6 +45,7 @@ public record ResumeContent(
             List.of(),
             List.of(),
             CareerTarget.empty(),
+            List.of(),
             List.of()
         );
     }
@@ -41,28 +59,29 @@ public record ResumeContent(
             experience != null ? experience.stream().map(ExperienceItem::normalized).toList() : List.of(),
             projects != null ? projects.stream().map(ProjectItem::normalized).toList() : List.of(),
             careerTarget != null ? careerTarget.normalized() : CareerTarget.empty(),
-            certifications != null ? certifications.stream().map(CertificationItem::normalized).toList() : List.of()
+            certifications != null ? certifications.stream().map(CertificationItem::normalized).toList() : List.of(),
+            cleanList(professionalTraining)
         );
     }
 
     public ResumeContent withContact(Contact nextContact) {
-        return new ResumeContent(nextContact, summary, education, skills, experience, projects, careerTarget, certifications);
+        return new ResumeContent(nextContact, summary, education, skills, experience, projects, careerTarget, certifications, professionalTraining);
     }
 
     public ResumeContent withSummary(String nextSummary) {
-        return new ResumeContent(contact, nextSummary, education, skills, experience, projects, careerTarget, certifications);
+        return new ResumeContent(contact, nextSummary, education, skills, experience, projects, careerTarget, certifications, professionalTraining);
     }
 
     public ResumeContent withSkills(SkillsSection nextSkills) {
-        return new ResumeContent(contact, summary, education, nextSkills, experience, projects, careerTarget, certifications);
+        return new ResumeContent(contact, summary, education, nextSkills, experience, projects, careerTarget, certifications, professionalTraining);
     }
 
     public ResumeContent withExperience(List<ExperienceItem> nextExperience) {
-        return new ResumeContent(contact, summary, education, skills, nextExperience, projects, careerTarget, certifications);
+        return new ResumeContent(contact, summary, education, skills, nextExperience, projects, careerTarget, certifications, professionalTraining);
     }
 
     public ResumeContent withCareerTarget(CareerTarget nextTarget) {
-        return new ResumeContent(contact, summary, education, skills, experience, projects, nextTarget, certifications);
+        return new ResumeContent(contact, summary, education, skills, experience, projects, nextTarget, certifications, professionalTraining);
     }
 
     public record Contact(
@@ -119,8 +138,23 @@ public record ResumeContent(
         List<String> relevantCoursework,
         String thesisTitle,
         String researchArea,
-        List<String> achievements
+        List<String> achievements,
+        @Schema(description = "Optional academic honors/distinction displayed inline in Education (e.g. Summa Cum Laude)", example = "Summa Cum Laude")
+        String honors
     ) {
+        public EducationItem(
+            String id, String status, String degree, String institution, String fieldOfStudy,
+            String city, String state, String country, String specialization,
+            String startMonth, String startYear, String endMonth, String endYear,
+            boolean currentlyStudying, String gpa, String gpaScale,
+            List<String> relevantCoursework, String thesisTitle, String researchArea,
+            List<String> achievements
+        ) {
+            this(id, status, degree, institution, fieldOfStudy, city, state, country, specialization,
+                startMonth, startYear, endMonth, endYear, currentlyStudying, gpa, gpaScale,
+                relevantCoursework, thesisTitle, researchArea, achievements, "");
+        }
+
         public EducationItem normalized() {
             return new EducationItem(
                 ensureId(id),
@@ -142,25 +176,54 @@ public record ResumeContent(
                 cleanList(relevantCoursework),
                 clean(thesisTitle),
                 clean(researchArea),
-                cleanList(achievements)
+                cleanList(achievements),
+                clean(honors)
             );
+        }
+    }
+
+    @Schema(description = "Grouped skill category row rendered as a 2-column TECHNICAL SKILLS table in ATS Modern Professional")
+    public record SkillCategory(
+        @Schema(description = "Category label (left column)", example = "Cloud")
+        String category,
+        @Schema(description = "Comma/semicolon-separated skills under this category (right column)", example = "AWS: EC2, S3, IAM, VPC, CloudWatch, ALB; Azure fundamentals")
+        String items
+    ) {
+        public SkillCategory normalized() {
+            return new SkillCategory(clean(category), clean(items));
         }
     }
 
     public record SkillsSection(
         List<String> coreSkills,
         List<String> professionalSkills,
-        List<LanguageItem> languages
+        List<LanguageItem> languages,
+        @Schema(description = "Optional grouped TECHNICAL SKILLS rows (auto-derived from coreSkills if omitted)")
+        List<SkillCategory> skillCategories
     ) {
+        public SkillsSection(
+            List<String> coreSkills,
+            List<String> professionalSkills,
+            List<LanguageItem> languages
+        ) {
+            this(coreSkills, professionalSkills, languages, List.of());
+        }
+
         public static SkillsSection empty() {
-            return new SkillsSection(List.of(), List.of(), List.of());
+            return new SkillsSection(List.of(), List.of(), List.of(), List.of());
         }
 
         public SkillsSection normalized() {
             return new SkillsSection(
                 cleanList(coreSkills),
                 cleanList(professionalSkills),
-                languages != null ? languages.stream().map(LanguageItem::normalized).toList() : List.of()
+                languages != null ? languages.stream().map(LanguageItem::normalized).toList() : List.of(),
+                skillCategories != null
+                    ? skillCategories.stream()
+                        .filter(sc -> sc != null && (!clean(sc.category()).isBlank() || !clean(sc.items()).isBlank()))
+                        .map(SkillCategory::normalized)
+                        .toList()
+                    : List.of()
             );
         }
     }
@@ -195,8 +258,19 @@ public record ResumeContent(
         String endMonth,
         String endYear,
         boolean currentlyWorking,
-        List<String> bullets
+        List<String> bullets,
+        @Schema(description = "Optional italic subtitle / enterprise environments line shown below location", example = "Selected enterprise environments: Ericsson, Novartis, Nokia, Carrefour")
+        String contextNote
     ) {
+        public ExperienceItem(
+            String id, String jobTitle, String company, String employmentType, String customEmploymentType,
+            String location, String startMonth, String startYear, String endMonth, String endYear,
+            boolean currentlyWorking, List<String> bullets
+        ) {
+            this(id, jobTitle, company, employmentType, customEmploymentType, location,
+                startMonth, startYear, endMonth, endYear, currentlyWorking, bullets, "");
+        }
+
         public ExperienceItem normalized() {
             return new ExperienceItem(
                 ensureId(id),
@@ -210,7 +284,8 @@ public record ResumeContent(
                 clean(endMonth),
                 clean(endYear),
                 currentlyWorking,
-                cleanList(bullets)
+                cleanList(bullets),
+                clean(contextNote)
             );
         }
     }

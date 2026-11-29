@@ -458,7 +458,7 @@ public class ResumeBuilderService implements DataParticipant {
         TemplateDefinition tpl = requireValidTemplate(
             (cmd.templateCode() != null && !cmd.templateCode().isBlank())
                 ? cmd.templateCode()
-                : "MODERN_PROFESSIONAL"
+                : ResumeTemplateCatalog.DEFAULT_TEMPLATE_CODE
         );
         String finalTitle = (cmd.title() != null && !cmd.title().isBlank())
             ? cmd.title().strip()
@@ -685,7 +685,8 @@ public class ResumeBuilderService implements DataParticipant {
             updated = updated.withSkills(new SkillsSection(
                 new ArrayList<>(reordered),
                 updated.skills().professionalSkills(),
-                updated.skills().languages()
+                updated.skills().languages(),
+                updated.skills().skillCategories()
             ));
         }
 
@@ -704,7 +705,7 @@ public class ResumeBuilderService implements DataParticipant {
                             orig.id(), orig.jobTitle(), orig.company(), orig.employmentType(),
                             orig.customEmploymentType(), orig.location(), orig.startMonth(),
                             orig.startYear(), orig.endMonth(), orig.endYear(), orig.currentlyWorking(),
-                            cleanBullets
+                            cleanBullets, orig.contextNote()
                         ));
                     }
                 }
@@ -954,9 +955,13 @@ public class ResumeBuilderService implements DataParticipant {
         String title
     ) {}
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "ResumeTemplateDto", description = "Resume template specification with layoutConfig design tokens and SVG thumbnail path")
     public record TemplateView(
+        @io.swagger.v3.oas.annotations.media.Schema(description = "Unique template code", example = "ATS_MODERN_PROFESSIONAL")
         String code,
+        @io.swagger.v3.oas.annotations.media.Schema(description = "Human-readable template display name", example = "ATS Modern Professional")
         String name,
+        @io.swagger.v3.oas.annotations.media.Schema(description = "UI pill badge", example = "Best for ATS")
         String badge,
         String tagline,
         String description,
@@ -964,7 +969,9 @@ public class ResumeBuilderService implements DataParticipant {
         boolean supportsAts,
         boolean premiumOnly,
         int sortOrder,
+        @io.swagger.v3.oas.annotations.media.Schema(description = "Public backend SVG thumbnail path", example = "/api/v1/resume-templates/ATS_MODERN_PROFESSIONAL/preview.svg")
         String previewUrl,
+        @io.swagger.v3.oas.annotations.media.Schema(description = "Dynamic styling tokens controlling frontend Live Preview layout, colors, alignment, section order, and typography")
         Map<String, Object> layoutConfig
     ) {}
 

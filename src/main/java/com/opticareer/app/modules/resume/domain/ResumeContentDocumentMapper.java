@@ -106,13 +106,33 @@ public class ResumeContentDocumentMapper {
         }
 
         // 5. Skills & Languages
-        List<String> combinedSkills = new ArrayList<>();
+        LinkedHashSet<String> combinedSkills = new LinkedHashSet<>();
+        if (content.skills().skillCategories() != null) {
+            for (SkillCategory sc : content.skills().skillCategories()) {
+                if (!sc.items().isBlank()) {
+                    for (String tok : sc.items().split("[,;|]")) {
+                        String clean = tok.strip();
+                        if (!clean.isEmpty()) combinedSkills.add(clean);
+                    }
+                }
+            }
+        }
         combinedSkills.addAll(content.skills().coreSkills());
         combinedSkills.addAll(content.skills().professionalSkills());
         if (!combinedSkills.isEmpty()) {
-            String skillStr = combinedSkills.stream().distinct().collect(Collectors.joining(", "));
+            String skillStr = String.join(", ", combinedSkills);
             sections.put(ResumeSection.SKILLS, skillStr);
-            fullText.append("SKILLS\n").append(skillStr).append("\n\n");
+            fullText.append("TECHNICAL SKILLS\n");
+            if (!content.skills().skillCategories().isEmpty()) {
+                for (SkillCategory sc : content.skills().skillCategories()) {
+                    if (!sc.category().isBlank() || !sc.items().isBlank()) {
+                        fullText.append(sc.category()).append(": ").append(sc.items()).append("\n");
+                    }
+                }
+                fullText.append("\n");
+            } else {
+                fullText.append(skillStr).append("\n\n");
+            }
         }
         if (!content.skills().languages().isEmpty()) {
             String langStr = content.skills().languages().stream()
@@ -167,6 +187,13 @@ public class ResumeContentDocumentMapper {
             }
         }
 
+        // 8. Professional Training
+        if (content.professionalTraining() != null && !content.professionalTraining().isEmpty()) {
+            fullText.append("PROFESSIONAL TRAINING\n")
+                .append(String.join(" • ", content.professionalTraining()))
+                .append("\n");
+        }
+
         List<String> urls = new ArrayList<>();
         if (!content.contact().linkedinUrl().isBlank()) urls.add(content.contact().linkedinUrl());
         if (!content.contact().githubOrPortfolio().isBlank()) urls.add(content.contact().githubOrPortfolio());
@@ -215,7 +242,8 @@ public class ResumeContentDocumentMapper {
             experience,
             projects,
             new CareerTarget(targetRole, inferExperienceLevel(experience, education), List.of(), List.of()),
-            certifications
+            certifications,
+            List.of()
         ).normalized();
     }
 

@@ -27,16 +27,16 @@ import org.apache.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictionary;
 import org.springframework.stereotype.Component;
 
 /**
- * Pure-vector Apache PDFBox 3.0.3 ATS-safe PDF resume generator supporting all 6 curated templates.
- * Outputs strictly selectable single-column text in reading order, multi-page pagination,
- * template-accurate accent geometry, and clickable URI link annotations.
+ * Pure-vector Apache PDFBox 3.0.3 ATS-safe PDF resume generator supporting all curated templates,
+ * including exact flagship rendering for {@code ATS_MODERN_PROFESSIONAL} (centered uppercase navy header,
+ * 2-column categorized skills, right-aligned experience dates, round bullets, and running page footers).
  */
 @Component
 public class PdfResumeRenderer {
 
     private static final float PAGE_WIDTH = PDRectangle.LETTER.getWidth();
     private static final float PAGE_HEIGHT = PDRectangle.LETTER.getHeight();
-    private static final float BOTTOM_MARGIN = 44f;
+    private static final float BOTTOM_MARGIN = 48f;
 
     public byte[] render(ResumeContent rawContent, TemplateDefinition template) {
         ResumeContent content = rawContent != null ? rawContent.normalized() : ResumeContent.empty();
@@ -44,6 +44,7 @@ public class PdfResumeRenderer {
             ? template
             : ResumeTemplateCatalog.resolveOrDefault(ResumeTemplateCatalog.DEFAULT_TEMPLATE_CODE);
         TemplateStyle style = resolved.style();
+        boolean isAtsModernPro = "ATS_MODERN_PRO".equals(style.layoutStyle());
 
         try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             doc.getDocumentInformation().setTitle(
@@ -53,21 +54,25 @@ public class PdfResumeRenderer {
             doc.getDocumentInformation().setCreator("OptiCareer ATS Resume Builder");
 
             PdfCanvas canvas = new PdfCanvas(doc, style);
-            renderHeader(canvas, content.contact(), style);
+            renderHeader(canvas, content.contact(), style, isAtsModernPro);
 
             for (String section : style.defaultSectionOrder()) {
                 switch (section) {
-                    case "SUMMARY" -> renderSummary(canvas, content.summary());
-                    case "EXPERIENCE" -> renderExperience(canvas, content.experience());
-                    case "PROJECTS" -> renderProjects(canvas, content.projects());
-                    case "SKILLS" -> renderSkills(canvas, content.skills());
-                    case "EDUCATION" -> renderEducation(canvas, content.education());
+                    case "SUMMARY" -> renderSummary(canvas, content.summary(), isAtsModernPro);
+                    case "SKILLS" -> renderSkills(canvas, content.skills(), isAtsModernPro);
+                    case "EXPERIENCE" -> renderExperience(canvas, content.experience(), isAtsModernPro);
+                    case "PROJECTS" -> renderProjects(canvas, content.projects(), isAtsModernPro);
                     case "CERTIFICATIONS" -> renderCertifications(canvas, content.certifications());
+                    case "EDUCATION" -> renderEducation(canvas, content.education(), isAtsModernPro);
+                    case "TRAINING" -> renderTraining(canvas, content.professionalTraining());
                     default -> {}
                 }
             }
 
             canvas.close();
+            if (isAtsModernPro) {
+                renderPageFooters(doc, canvas, ExportFormattingHelper.buildFooterPrefix(content));
+            }
             doc.save(out);
             return out.toByteArray();
         } catch (IOException e) {
@@ -75,13 +80,18 @@ public class PdfResumeRenderer {
         }
     }
 
-    private void renderHeader(PdfCanvas c, Contact contact, TemplateStyle style) throws IOException {
+    private void renderHeader(PdfCanvas c, Contact contact, TemplateStyle style, boolean isAtsModernPro) throws IOException {
         boolean centered = style.headerAlignment() == HeaderAlignment.CENTER;
         boolean banner = "TWO_TONE_BANNER".equals(style.layoutStyle());
         boolean leftStripe = "MODERN_ACCENT".equals(style.layoutStyle());
         boolean execTopRule = "EXECUTIVE_SERIF".equals(style.layoutStyle());
 
         String name = !contact.fullName().isBlank() ? contact.fullName() : "Candidate Name";
+        if (isAtsModernPro) name = name.toUpperCase(Locale.ROOT);
+        String headline = isAtsModernPro && !contact.targetRoleTitle().isBlank()
+            ? contact.targetRoleTitle().toUpperCase(Locale.ROOT)
+            : contact.targetRoleTitle();
+
         List<String> contactTokens = ExportFormattingHelper.contactLineTokens(contact);
 
         if (banner) {
@@ -92,6 +102,8 @@ public class PdfResumeRenderer {
         } else if (execTopRule) {
             c.drawFilledRect(c.margin, PAGE_HEIGHT - 28f, c.contentWidth, 2f, c.secondaryColor);
             c.y = PAGE_HEIGHT - 46f;
+        } else if (isAtsModernPro) {
+            c.y = PAGE_HEIGHT - 42f;
         }
 
         float textXOffset = leftStripe ? 10f : 0f;
@@ -99,24 +111,23 @@ public class PdfResumeRenderer {
 
         if (centered) {
             c.drawCenteredLine(name, c.headingBoldFont, style.nameFontSizePt(), c.secondaryColor);
-            c.y -= (style.nameFontSizePt() * 0.85f);
-            if (!contact.targetRoleTitle().isBlank()) {
-                c.drawCenteredLine(contact.targetRoleTitle(), c.headingFont, style.bodyFontSizePt() + 1.2f, c.accentColor);
-                c.y -= c.lineStep(style.bodyFontSizePt() + 2f);
+            c.y -= (style.nameFontSizePt() * 0.80f);
+            if (!headline.isBlank()) {
+                c.drawCenteredLine(headline, isAtsModernPro ? c.headingBoldFont : c.headingFont, style.bodyFontSizePt() + 1.1f, c.accentColor);
+                c.y -= c.lineStep(style.bodyFontSizePt() + 1.5f);
             }
             if (!contactTokens.isEmpty()) {
-                String contactLine = String.join("  |  ", contactTokens);
-                c.drawCenteredWrapped(contactLine, c.bodyFont, style.bodyFontSizePt() - 0.6f, c.mutedColor);
+                c.drawCenteredWrapped(String.join(" | ", contactTokens), c.bodyFont, style.bodyFontSizePt(), c.textColor);
             }
         } else {
             c.drawLineAt(c.margin + textXOffset, name, c.headingBoldFont, style.nameFontSizePt(), c.secondaryColor);
             c.y -= (style.nameFontSizePt() * 0.85f);
-            if (!contact.targetRoleTitle().isBlank()) {
-                c.drawLineAt(c.margin + textXOffset, contact.targetRoleTitle(), c.headingBoldFont, style.bodyFontSizePt() + 1.1f, c.accentColor);
+            if (!headline.isBlank()) {
+                c.drawLineAt(c.margin + textXOffset, headline, c.headingBoldFont, style.bodyFontSizePt() + 1.1f, c.accentColor);
                 c.y -= c.lineStep(style.bodyFontSizePt() + 2f);
             }
             if (!contactTokens.isEmpty()) {
-                c.drawWrappedAt(c.margin + textXOffset, c.contentWidth - textXOffset, String.join("  |  ", contactTokens), c.bodyFont, style.bodyFontSizePt() - 0.6f, c.mutedColor);
+                c.drawWrappedAt(c.margin + textXOffset, c.contentWidth - textXOffset, String.join(" | ", contactTokens), c.bodyFont, style.bodyFontSizePt() - 0.3f, c.mutedColor);
             }
         }
 
@@ -125,7 +136,6 @@ public class PdfResumeRenderer {
             c.drawFilledRect(c.margin, stripeBottom, 3.5f, Math.max(24f, stripeTopY - stripeBottom), c.accentColor);
         }
 
-        // Add clickable PDF URI links subtly in footer/header metadata if valid URLs provided
         c.registerContactLinkIfPresent(contact.linkedinUrl());
         c.registerContactLinkIfPresent(contact.githubOrPortfolio());
         c.registerContactLinkIfPresent(contact.websiteUrl());
@@ -133,88 +143,65 @@ public class PdfResumeRenderer {
         if (banner) {
             c.y = Math.min(c.y, PAGE_HEIGHT - 96f);
         } else {
-            c.y -= 4f;
+            c.y -= isAtsModernPro ? 2f : 4f;
             if (style.dividerStyle() == DividerStyle.DOUBLE_RULE) {
                 c.drawRule(c.accentColor, 1.1f);
                 c.y -= 2.5f;
                 c.drawRule(c.secondaryColor, 0.5f);
                 c.y -= 10f;
             } else {
-                c.drawRule(c.accentColor, 0.9f);
-                c.y -= 10f;
+                c.drawRule(c.accentColor, isAtsModernPro ? 1.25f : 0.9f);
+                c.y -= isAtsModernPro ? 13f : 10f;
             }
         }
     }
 
-    private void renderSummary(PdfCanvas c, String summary) throws IOException {
+    private void renderSummary(PdfCanvas c, String summary, boolean isAtsModernPro) throws IOException {
         if (summary == null || summary.isBlank()) return;
-        c.renderSectionHeader("PROFESSIONAL SUMMARY");
+        c.renderSectionHeader("PROFESSIONAL SUMMARY", isAtsModernPro);
         c.drawWrapped(summary, c.bodyFont, c.style.bodyFontSizePt(), c.textColor, 0f);
         c.y -= c.sectionGap();
     }
 
-    private void renderExperience(PdfCanvas c, List<ExperienceItem> experience) throws IOException {
-        if (experience == null || experience.isEmpty()) return;
-        boolean hasAny = experience.stream().anyMatch(e -> !e.jobTitle().isBlank() || !e.company().isBlank() || !e.bullets().isEmpty());
-        if (!hasAny) return;
-
-        c.renderSectionHeader("EXPERIENCE");
-        for (ExperienceItem item : experience) {
-            if (item.jobTitle().isBlank() && item.company().isBlank() && item.bullets().isEmpty()) continue;
-            c.ensureSpace(38f);
-            if (!item.jobTitle().isBlank()) {
-                c.drawWrapped(item.jobTitle(), c.bodyBoldFont, c.style.bodyFontSizePt() + 0.4f, c.secondaryColor, 0f);
-            }
-            String sub = ExportFormattingHelper.formatExperienceSubtitle(item);
-            if (!sub.isBlank()) {
-                c.drawWrapped(sub, c.bodyItalicFont, c.style.bodyFontSizePt() - 0.3f, c.mutedColor, 0f);
-            }
-            for (String bullet : item.bullets()) {
-                if (!bullet.isBlank()) {
-                    c.drawBullet(bullet);
-                }
-            }
-            c.y -= c.itemGap();
-        }
-        c.y -= (c.sectionGap() * 0.6f);
-    }
-
-    private void renderProjects(PdfCanvas c, List<ProjectItem> projects) throws IOException {
-        if (projects == null || projects.isEmpty()) return;
-        boolean hasAny = projects.stream().anyMatch(p -> !p.projectName().isBlank() || !p.bullets().isEmpty());
-        if (!hasAny) return;
-
-        c.renderSectionHeader("PROJECTS");
-        for (ProjectItem p : projects) {
-            if (p.projectName().isBlank() && p.bullets().isEmpty()) continue;
-            c.ensureSpace(34f);
-            String titleLine = p.projectName() + (!p.projectLink().isBlank() ? "  (" + p.projectLink() + ")" : "");
-            c.drawWrapped(titleLine, c.bodyBoldFont, c.style.bodyFontSizePt() + 0.3f, c.secondaryColor, 0f);
-            String sub = ExportFormattingHelper.formatProjectSubtitle(p);
-            if (!sub.isBlank()) {
-                c.drawWrapped(sub, c.bodyItalicFont, c.style.bodyFontSizePt() - 0.3f, c.mutedColor, 0f);
-            }
-            if (!p.summary().isBlank()) {
-                c.drawWrapped(p.summary(), c.bodyFont, c.style.bodyFontSizePt(), c.textColor, 0f);
-            }
-            for (String bullet : p.bullets()) {
-                if (!bullet.isBlank()) c.drawBullet(bullet);
-            }
-            if (!p.toolsAndSkills().isEmpty()) {
-                c.drawWrapped("Technologies: " + String.join(", ", p.toolsAndSkills()), c.bodyItalicFont, c.style.bodyFontSizePt() - 0.4f, c.mutedColor, 8f);
-            }
-            c.y -= c.itemGap();
-        }
-        c.y -= (c.sectionGap() * 0.6f);
-    }
-
-    private void renderSkills(PdfCanvas c, SkillsSection skills) throws IOException {
+    private void renderSkills(PdfCanvas c, SkillsSection skills, boolean isAtsModernPro) throws IOException {
         if (skills == null) return;
+        if (isAtsModernPro) {
+            List<SkillCategory> rows = ExportFormattingHelper.resolveSkillRows(skills);
+            if (rows.isEmpty()) return;
+            c.renderSectionHeader("TECHNICAL SKILLS", true);
+            float leftColWidth = 114f;
+            float rightX = c.margin + leftColWidth + 10f;
+            float rightWidth = c.contentWidth - leftColWidth - 10f;
+            float fontSize = c.style.bodyFontSizePt();
+            float step = c.lineStep(fontSize);
+
+            for (SkillCategory row : rows) {
+                List<String> catLines = c.wrapLines(c.sanitizeForFont(row.category(), c.bodyBoldFont), c.bodyBoldFont, fontSize, leftColWidth);
+                List<String> valLines = c.wrapLines(c.sanitizeForFont(row.items(), c.bodyFont), c.bodyFont, fontSize, rightWidth);
+                int maxLines = Math.max(catLines.size(), valLines.size());
+                c.ensureSpace(maxLines * step + 4f);
+
+                float startY = c.y;
+                for (int i = 0; i < maxLines; i++) {
+                    c.y = startY - (i * step);
+                    if (i < catLines.size()) {
+                        c.drawLineAt(c.margin, catLines.get(i), c.bodyBoldFont, fontSize, c.secondaryColor);
+                    }
+                    if (i < valLines.size()) {
+                        c.drawLineAt(rightX, valLines.get(i), c.bodyFont, fontSize, c.textColor);
+                    }
+                }
+                c.y = startY - (maxLines * step) - 2f;
+            }
+            c.y -= c.sectionGap();
+            return;
+        }
+
         String skillsLine = ExportFormattingHelper.formatSkillsLine(skills);
         String languagesLine = ExportFormattingHelper.formatLanguagesLine(skills);
         if (skillsLine.isBlank() && languagesLine.isBlank()) return;
 
-        c.renderSectionHeader("SKILLS");
+        c.renderSectionHeader("SKILLS", false);
         if (!skillsLine.isBlank()) {
             c.drawWrapped(skillsLine, c.bodyFont, c.style.bodyFontSizePt(), c.textColor, 0f);
         }
@@ -225,35 +212,104 @@ public class PdfResumeRenderer {
         c.y -= c.sectionGap();
     }
 
-    private void renderEducation(PdfCanvas c, List<EducationItem> education) throws IOException {
-        if (education == null || education.isEmpty()) return;
-        boolean hasAny = education.stream().anyMatch(ed -> !ed.degree().isBlank() || !ed.institution().isBlank());
+    private void renderExperience(PdfCanvas c, List<ExperienceItem> experience, boolean isAtsModernPro) throws IOException {
+        if (experience == null || experience.isEmpty()) return;
+        boolean hasAny = experience.stream().anyMatch(e -> !e.jobTitle().isBlank() || !e.company().isBlank() || !e.bullets().isEmpty());
         if (!hasAny) return;
 
-        c.renderSectionHeader("EDUCATION");
-        for (EducationItem ed : education) {
-            if (ed.degree().isBlank() && ed.institution().isBlank()) continue;
-            c.ensureSpace(32f);
-            String title = ed.degree() + (!ed.fieldOfStudy().isBlank() ? " in " + ed.fieldOfStudy() : "");
-            if (!title.isBlank()) {
-                c.drawWrapped(title, c.bodyBoldFont, c.style.bodyFontSizePt() + 0.3f, c.secondaryColor, 0f);
+        c.renderSectionHeader(isAtsModernPro ? "PROFESSIONAL EXPERIENCE" : "EXPERIENCE", isAtsModernPro);
+        float fontSize = c.style.bodyFontSizePt();
+        float step = c.lineStep(fontSize);
+
+        for (ExperienceItem item : experience) {
+            if (item.jobTitle().isBlank() && item.company().isBlank() && item.bullets().isEmpty()) continue;
+            c.ensureSpace(40f);
+
+            if (isAtsModernPro) {
+                String titleAndCompany = item.jobTitle()
+                    + (!item.company().isBlank() ? (!item.jobTitle().isBlank() ? " | " : "") + item.company() : "");
+                String dateStr = ExportFormattingHelper.formatDates(
+                    item.startMonth(), item.startYear(), item.endMonth(), item.endYear(), item.currentlyWorking()
+                );
+
+                float dateWidth = !dateStr.isBlank() ? c.stringWidth(c.sanitizeForFont(dateStr, c.bodyBoldFont), c.bodyBoldFont, fontSize) : 0f;
+                float leftMaxWidth = dateWidth > 0 ? Math.max(220f, c.contentWidth - dateWidth - 16f) : c.contentWidth;
+                List<String> headerLines = c.wrapLines(c.sanitizeForFont(titleAndCompany, c.bodyBoldFont), c.bodyBoldFont, fontSize + 0.3f, leftMaxWidth);
+
+                float startY = c.y;
+                if (!dateStr.isBlank()) {
+                    c.drawLineAt(PAGE_WIDTH - c.margin - dateWidth, dateStr, c.bodyBoldFont, fontSize, c.secondaryColor);
+                }
+                for (int i = 0; i < headerLines.size(); i++) {
+                    c.y = startY - (i * step);
+                    c.drawLineAt(c.margin, headerLines.get(i), c.bodyBoldFont, fontSize + 0.3f, c.secondaryColor);
+                }
+                c.y = startY - (headerLines.size() * step);
+
+                if (!item.location().isBlank()) {
+                    c.drawWrapped(item.location(), c.bodyItalicFont, fontSize - 0.2f, c.mutedColor, 0f);
+                }
+                if (!item.contextNote().isBlank()) {
+                    c.drawWrapped(item.contextNote(), c.bodyItalicFont, fontSize - 0.3f, c.textColor, 0f);
+                }
+            } else {
+                if (!item.jobTitle().isBlank()) {
+                    c.drawWrapped(item.jobTitle(), c.bodyBoldFont, fontSize + 0.4f, c.secondaryColor, 0f);
+                }
+                String sub = ExportFormattingHelper.formatExperienceSubtitle(item);
+                if (!sub.isBlank()) {
+                    c.drawWrapped(sub, c.bodyItalicFont, fontSize - 0.3f, c.mutedColor, 0f);
+                }
+                if (!item.contextNote().isBlank()) {
+                    c.drawWrapped(item.contextNote(), c.bodyItalicFont, fontSize - 0.3f, c.mutedColor, 0f);
+                }
             }
-            String sub = ExportFormattingHelper.formatEducationSubtitle(ed);
-            if (!sub.isBlank()) {
-                c.drawWrapped(sub, c.bodyItalicFont, c.style.bodyFontSizePt() - 0.3f, c.mutedColor, 0f);
-            }
-            if (!ed.relevantCoursework().isEmpty()) {
-                c.drawWrapped("Relevant Coursework: " + String.join(", ", ed.relevantCoursework()), c.bodyFont, c.style.bodyFontSizePt() - 0.2f, c.textColor, 0f);
-            }
-            if (!ed.thesisTitle().isBlank()) {
-                c.drawWrapped("Thesis: " + ed.thesisTitle(), c.bodyFont, c.style.bodyFontSizePt() - 0.2f, c.textColor, 0f);
-            }
-            for (String ach : ed.achievements()) {
-                if (!ach.isBlank()) c.drawBullet(ach);
+
+            for (String bullet : item.bullets()) {
+                if (!bullet.isBlank()) c.drawBullet(bullet, isAtsModernPro);
             }
             c.y -= c.itemGap();
         }
-        c.y -= (c.sectionGap() * 0.6f);
+        c.y -= (c.sectionGap() * 0.5f);
+    }
+
+    private void renderProjects(PdfCanvas c, List<ProjectItem> projects, boolean isAtsModernPro) throws IOException {
+        if (projects == null || projects.isEmpty()) return;
+        boolean hasAny = projects.stream().anyMatch(p -> !p.projectName().isBlank() || !p.bullets().isEmpty());
+        if (!hasAny) return;
+
+        c.renderSectionHeader(isAtsModernPro ? "SELECTED PROJECTS" : "PROJECTS", isAtsModernPro);
+        float fontSize = c.style.bodyFontSizePt();
+
+        for (ProjectItem p : projects) {
+            if (p.projectName().isBlank() && p.bullets().isEmpty()) continue;
+            c.ensureSpace(34f);
+
+            if (isAtsModernPro) {
+                String toolsStr = !p.toolsAndSkills().isEmpty() ? String.join(", ", p.toolsAndSkills()) : "";
+                if (!toolsStr.isBlank()) {
+                    c.drawInlineBoldThenItalic(p.projectName(), " | " + toolsStr, fontSize + 0.2f);
+                } else {
+                    c.drawWrapped(p.projectName(), c.bodyBoldFont, fontSize + 0.2f, c.secondaryColor, 0f);
+                }
+            } else {
+                String titleLine = p.projectName() + (!p.projectLink().isBlank() ? "  (" + p.projectLink() + ")" : "");
+                c.drawWrapped(titleLine, c.bodyBoldFont, fontSize + 0.3f, c.secondaryColor, 0f);
+                String sub = ExportFormattingHelper.formatProjectSubtitle(p);
+                if (!sub.isBlank()) {
+                    c.drawWrapped(sub, c.bodyItalicFont, fontSize - 0.3f, c.mutedColor, 0f);
+                }
+            }
+
+            if (!p.summary().isBlank() && p.bullets().isEmpty()) {
+                c.drawWrapped(p.summary(), c.bodyFont, fontSize, c.textColor, 0f);
+            }
+            for (String bullet : p.bullets()) {
+                if (!bullet.isBlank()) c.drawBullet(bullet, isAtsModernPro);
+            }
+            c.y -= isAtsModernPro ? 2.5f : c.itemGap();
+        }
+        c.y -= (c.sectionGap() * 0.5f);
     }
 
     private void renderCertifications(PdfCanvas c, List<CertificationItem> certs) throws IOException {
@@ -261,15 +317,93 @@ public class PdfResumeRenderer {
         boolean hasAny = certs.stream().anyMatch(cert -> !cert.name().isBlank());
         if (!hasAny) return;
 
-        c.renderSectionHeader("CERTIFICATIONS");
+        c.renderSectionHeader("CERTIFICATIONS", "ATS_MODERN_PRO".equals(c.style.layoutStyle()));
+        boolean isAtsModernPro = "ATS_MODERN_PRO".equals(c.style.layoutStyle());
         for (CertificationItem cert : certs) {
             if (cert.name().isBlank()) continue;
             String line = cert.name()
-                + (!cert.issuer().isBlank() ? " - " + cert.issuer() : "")
+                + (!cert.issuer().isBlank() && !cert.name().contains(cert.issuer()) ? " - " + cert.issuer() : "")
                 + (!cert.year().isBlank() ? " (" + cert.year() + ")" : "");
-            c.drawBullet(line);
+            c.drawBullet(line, isAtsModernPro);
         }
         c.y -= c.sectionGap();
+    }
+
+    private void renderEducation(PdfCanvas c, List<EducationItem> education, boolean isAtsModernPro) throws IOException {
+        if (education == null || education.isEmpty()) return;
+        boolean hasAny = education.stream().anyMatch(ed -> !ed.degree().isBlank() || !ed.institution().isBlank());
+        if (!hasAny) return;
+
+        c.renderSectionHeader("EDUCATION", isAtsModernPro);
+        float fontSize = c.style.bodyFontSizePt();
+
+        for (EducationItem ed : education) {
+            if (ed.degree().isBlank() && ed.institution().isBlank()) continue;
+            c.ensureSpace(28f);
+            String title = ExportFormattingHelper.formatEducationTitle(ed);
+            String sub = ExportFormattingHelper.formatEducationSubtitle(ed);
+
+            if (isAtsModernPro && !title.isBlank()) {
+                String rest = !sub.isBlank() ? " | " + sub : "";
+                c.drawInlineBoldThenRegular(title, rest, fontSize);
+            } else {
+                if (!title.isBlank()) {
+                    c.drawWrapped(title, c.bodyBoldFont, fontSize + 0.3f, c.secondaryColor, 0f);
+                }
+                if (!sub.isBlank()) {
+                    c.drawWrapped(sub, c.bodyItalicFont, fontSize - 0.3f, c.mutedColor, 0f);
+                }
+            }
+            if (!ed.relevantCoursework().isEmpty()) {
+                c.drawWrapped("Relevant Coursework: " + String.join(", ", ed.relevantCoursework()), c.bodyFont, fontSize - 0.2f, c.textColor, 0f);
+            }
+            if (!ed.thesisTitle().isBlank()) {
+                c.drawWrapped("Thesis: " + ed.thesisTitle(), c.bodyFont, fontSize - 0.2f, c.textColor, 0f);
+            }
+            for (String ach : ed.achievements()) {
+                if (!ach.isBlank()) c.drawBullet(ach, isAtsModernPro);
+            }
+            c.y -= isAtsModernPro ? 2.5f : c.itemGap();
+        }
+        c.y -= (c.sectionGap() * 0.5f);
+    }
+
+    private void renderTraining(PdfCanvas c, List<String> training) throws IOException {
+        if (training == null || training.isEmpty()) return;
+        c.renderSectionHeader("PROFESSIONAL TRAINING", "ATS_MODERN_PRO".equals(c.style.layoutStyle()));
+        c.drawWrapped(String.join(" \u2022 ", training), c.bodyFont, c.style.bodyFontSizePt(), c.textColor, 0f);
+        c.y -= c.sectionGap();
+    }
+
+    private void renderPageFooters(PDDocument doc, PdfCanvas canvas, String prefix) throws IOException {
+        int pageNum = 1;
+        for (PDPage page : doc.getPages()) {
+            try (PDPageContentStream fcs = new PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true)) {
+                String safePrefix = canvas.sanitizeForFont(prefix, canvas.bodyFont) + " ";
+                String numStr = String.valueOf(pageNum);
+                float fontSize = 8.5f;
+                float prefixWidth = canvas.stringWidth(safePrefix, canvas.bodyFont, fontSize);
+                float numWidth = canvas.stringWidth(numStr, canvas.bodyBoldFont, fontSize);
+                float totalWidth = prefixWidth + numWidth;
+                float startX = Math.max(canvas.margin, (PAGE_WIDTH - totalWidth) / 2f);
+                float footerY = 24f;
+
+                fcs.beginText();
+                fcs.setFont(canvas.bodyFont, fontSize);
+                fcs.setNonStrokingColor(new Color(107, 114, 128));
+                fcs.newLineAtOffset(startX, footerY);
+                fcs.showText(safePrefix);
+                fcs.endText();
+
+                fcs.beginText();
+                fcs.setFont(canvas.bodyBoldFont, fontSize);
+                fcs.setNonStrokingColor(canvas.secondaryColor);
+                fcs.newLineAtOffset(startX + prefixWidth, footerY);
+                fcs.showText(numStr);
+                fcs.endText();
+            }
+            pageNum++;
+        }
     }
 
     private static Color lighten(Color c, float ratioWhite) {
@@ -304,7 +438,7 @@ public class PdfResumeRenderer {
             this.margin = switch (style.density()) {
                 case COMPACT -> 38f;
                 case SPACIOUS -> 52f;
-                default -> 45f;
+                default -> 44f;
             };
             this.contentWidth = PAGE_WIDTH - (2 * margin);
             boolean serifBody = style.fontFamily().toLowerCase(Locale.ROOT).contains("times");
@@ -316,9 +450,9 @@ public class PdfResumeRenderer {
             this.headingFont = new PDType1Font(serifHead ? Standard14Fonts.FontName.TIMES_ROMAN : Standard14Fonts.FontName.HELVETICA);
             this.headingBoldFont = new PDType1Font(serifHead ? Standard14Fonts.FontName.TIMES_BOLD : Standard14Fonts.FontName.HELVETICA_BOLD);
 
-            this.accentColor = ExportFormattingHelper.parseHexColor(style.accentColor(), new Color(17, 24, 39));
-            this.secondaryColor = ExportFormattingHelper.parseHexColor(style.secondaryColor(), new Color(30, 41, 59));
-            this.textColor = ExportFormattingHelper.parseHexColor(style.textColor(), new Color(17, 24, 39));
+            this.accentColor = ExportFormattingHelper.parseHexColor(style.accentColor(), new Color(30, 78, 121));
+            this.secondaryColor = ExportFormattingHelper.parseHexColor(style.secondaryColor(), new Color(17, 24, 39));
+            this.textColor = ExportFormattingHelper.parseHexColor(style.textColor(), new Color(31, 41, 55));
             this.mutedColor = ExportFormattingHelper.parseHexColor(style.mutedColor(), new Color(75, 85, 99));
 
             newPage();
@@ -338,7 +472,7 @@ public class PdfResumeRenderer {
             }
         }
 
-        void renderSectionHeader(String title) throws IOException {
+        void renderSectionHeader(String title, boolean solidAccentRule) throws IOException {
             ensureSpace(28f);
             float hs = style.sectionHeadingSizePt();
             if (style.dividerStyle() == DividerStyle.ACCENT_BAR || style.dividerStyle() == DividerStyle.SOFT_TINT) {
@@ -347,26 +481,65 @@ public class PdfResumeRenderer {
                 y -= (hs + 9f);
             } else {
                 drawLineAt(margin, title, headingBoldFont, hs, accentColor);
-                y -= (hs * 0.45f);
-                drawRule(style.dividerStyle() == DividerStyle.THIN_LINE ? new Color(203, 213, 225) : accentColor, 0.7f);
+                y -= (hs * 0.40f);
+                drawRule(solidAccentRule ? accentColor : (style.dividerStyle() == DividerStyle.THIN_LINE ? new Color(203, 213, 225) : accentColor), solidAccentRule ? 0.95f : 0.7f);
                 y -= lineStep(hs);
             }
         }
 
-        void drawBullet(String text) throws IOException {
+        void drawBullet(String text, boolean blackDot) throws IOException {
             String safe = sanitizeForFont(text, bodyFont);
             if (safe.isBlank()) return;
-            List<String> lines = wrapLines(safe, bodyFont, style.bodyFontSizePt(), contentWidth - 14f);
+            List<String> lines = wrapLines(safe, bodyFont, style.bodyFontSizePt(), contentWidth - 18f);
             float step = lineStep(style.bodyFontSizePt());
             for (int i = 0; i < lines.size(); i++) {
                 ensureSpace(step + 2f);
                 if (i == 0) {
-                    drawLineAt(margin + 4f, "-", bodyBoldFont, style.bodyFontSizePt(), accentColor);
+                    drawLineAt(margin + 6f, "\u2022", bodyBoldFont, style.bodyFontSizePt() + 0.5f, blackDot ? secondaryColor : accentColor);
                 }
-                drawLineAt(margin + 14f, lines.get(i), bodyFont, style.bodyFontSizePt(), textColor);
+                drawLineAt(margin + 17f, lines.get(i), bodyFont, style.bodyFontSizePt(), textColor);
                 y -= step;
             }
         }
+
+        void drawInlineBoldThenItalic(String boldPart, String italicPart, float fontSize) throws IOException {
+            drawInlineMixed(boldPart, italicPart, bodyBoldFont, bodyItalicFont, secondaryColor, mutedColor, fontSize);
+        }
+
+        void drawInlineBoldThenRegular(String boldPart, String regularPart, float fontSize) throws IOException {
+            drawInlineMixed(boldPart, regularPart, bodyBoldFont, bodyFont, secondaryColor, textColor, fontSize);
+        }
+
+        private void drawInlineMixed(
+                String first, String second, PDFont firstFont, PDFont secondFont,
+                Color firstColor, Color secondColor, float fontSize) throws IOException {
+            String s1 = sanitizeForFont(first, firstFont);
+            String s2 = sanitizeForFont(second, secondFont);
+            if ((s1 + s2).isBlank()) return;
+
+            float step = lineStep(fontSize);
+            List<WordSpan> spans = new ArrayList<>();
+            for (String w : s1.split("\\s+")) if (!w.isBlank()) spans.add(new WordSpan(w, firstFont, firstColor));
+            for (String w : s2.split("\\s+")) if (!w.isBlank()) spans.add(new WordSpan(w, secondFont, secondColor));
+
+            float curX = margin;
+            ensureSpace(step + 2f);
+            for (int i = 0; i < spans.size(); i++) {
+                WordSpan ws = spans.get(i);
+                float wordWidth = stringWidth(ws.word(), ws.font(), fontSize);
+                float spaceWidth = stringWidth(" ", ws.font(), fontSize);
+                if (curX > margin && curX + wordWidth > margin + contentWidth) {
+                    y -= step;
+                    ensureSpace(step + 2f);
+                    curX = margin;
+                }
+                drawLineAt(curX, ws.word(), ws.font(), fontSize, ws.color());
+                curX += wordWidth + spaceWidth;
+            }
+            y -= step;
+        }
+
+        private record WordSpan(String word, PDFont font, Color color) {}
 
         void drawWrapped(String text, PDFont font, float size, Color color, float indent) throws IOException {
             drawWrappedAt(margin + indent, contentWidth - indent, text, font, size, color);
@@ -445,25 +618,25 @@ public class PdfResumeRenderer {
 
         float lineStep(float fontSize) {
             return switch (style.density()) {
-                case COMPACT -> fontSize + 3.2f;
+                case COMPACT -> fontSize + 3.0f;
                 case SPACIOUS -> fontSize + 5.0f;
-                default -> fontSize + 4.0f;
+                default -> fontSize + 3.6f;
             };
         }
 
         float sectionGap() {
             return switch (style.density()) {
-                case COMPACT -> 7f;
+                case COMPACT -> 6.5f;
                 case SPACIOUS -> 11f;
-                default -> 9f;
+                default -> 8f;
             };
         }
 
         float itemGap() {
-            return style.density() == Density.COMPACT ? 3.5f : 5.5f;
+            return style.density() == Density.COMPACT ? 3.5f : 4.5f;
         }
 
-        private List<String> wrapLines(String text, PDFont font, float size, float maxWidth) throws IOException {
+        List<String> wrapLines(String text, PDFont font, float size, float maxWidth) throws IOException {
             List<String> lines = new ArrayList<>();
             for (String paragraph : text.split("\\R")) {
                 String p = paragraph.strip();
@@ -486,21 +659,19 @@ public class PdfResumeRenderer {
             return lines;
         }
 
-        private float stringWidth(String text, PDFont font, float size) throws IOException {
+        float stringWidth(String text, PDFont font, float size) throws IOException {
+            if (text == null || text.isEmpty()) return 0f;
             return font.getStringWidth(text) / 1000f * size;
         }
 
-        private String sanitizeForFont(String raw, PDFont font) {
+        String sanitizeForFont(String raw, PDFont font) {
             if (raw == null || raw.isEmpty()) return "";
             String replaced = raw
                 .replace('\u2018', '\'')
                 .replace('\u2019', '\'')
                 .replace('\u201C', '"')
                 .replace('\u201D', '"')
-                .replace('\u2013', '-')
-                .replace('\u2014', '-')
                 .replace('\u00A0', ' ')
-                .replace('\u2022', '-')
                 .replace('\r', ' ')
                 .replace('\n', ' ')
                 .replace('\t', ' ');
@@ -514,7 +685,9 @@ public class PdfResumeRenderer {
                     font.encode(ch);
                     out.append(ch);
                 } catch (Exception ignored) {
-                    if (cp >= 32) out.append(' ');
+                    if (cp == 0x2013 || cp == 0x2014) out.append('-');
+                    else if (cp == 0x2022) out.append('-');
+                    else if (cp >= 32) out.append(' ');
                 }
                 i += charCount;
             }

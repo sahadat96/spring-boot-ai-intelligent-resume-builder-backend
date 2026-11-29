@@ -5,7 +5,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Authoritative catalog of 6 curated ATS-compatible resume templates shared cleanly across
+ * Authoritative catalog of curated ATS-compatible resume templates shared cleanly across
  * template discovery, frontend Live Preview styling tokens, SVG card thumbnails, and binary PDF/DOCX exporters.
  */
 public final class ResumeTemplateCatalog {
@@ -55,31 +55,59 @@ public final class ResumeTemplateCatalog {
         float bodyFontSizePt
     ) {}
 
-    public static final String DEFAULT_TEMPLATE_CODE = "MINIMAL_ATS";
+    public static final String DEFAULT_TEMPLATE_CODE = "ATS_MODERN_PROFESSIONAL";
+
+    private static final List<String> ATS_MODERN_PRO_SECTION_ORDER = List.of(
+        "SUMMARY", "SKILLS", "EXPERIENCE", "PROJECTS", "CERTIFICATIONS", "EDUCATION", "TRAINING"
+    );
 
     private static final List<String> STANDARD_SECTION_ORDER = List.of(
-        "SUMMARY", "EXPERIENCE", "SKILLS", "PROJECTS", "EDUCATION", "CERTIFICATIONS"
+        "SUMMARY", "EXPERIENCE", "SKILLS", "PROJECTS", "EDUCATION", "CERTIFICATIONS", "TRAINING"
     );
 
     private static final List<String> TECH_SECTION_ORDER = List.of(
-        "SUMMARY", "SKILLS", "EXPERIENCE", "PROJECTS", "EDUCATION", "CERTIFICATIONS"
-    );
-
-    private static final List<String> ACADEMIC_SECTION_ORDER = List.of(
-        "SUMMARY", "EDUCATION", "PROJECTS", "SKILLS", "EXPERIENCE", "CERTIFICATIONS"
+        "SUMMARY", "SKILLS", "EXPERIENCE", "PROJECTS", "EDUCATION", "CERTIFICATIONS", "TRAINING"
     );
 
     public static final List<TemplateDefinition> TEMPLATES = List.of(
         new TemplateDefinition(
+            "ATS_MODERN_PROFESSIONAL",
+            "ATS Modern Professional",
+            "Best for ATS",
+            "Centered uppercase header, navy section dividers, 2-column technical skills grid, and right-aligned experience dates.",
+            "Flagship ATS-verified layout featuring centered uppercase name & role title, crisp navy rules, categorized technical skills, bold-company/right-date experience rows, and clean page footers.",
+            "ATS",
+            true,
+            false,
+            1,
+            new TemplateStyle(
+                "ATS_MODERN_PRO",
+                "Helvetica",
+                "Helvetica",
+                "#1E4E79",
+                "#111827",
+                "#1F2937",
+                "#4B5563",
+                HeaderAlignment.CENTER,
+                DividerStyle.ACCENT_LINE,
+                "•",
+                Density.COMFORTABLE,
+                ATS_MODERN_PRO_SECTION_ORDER,
+                19.5f,
+                10.5f,
+                9.4f
+            )
+        ),
+        new TemplateDefinition(
             "MINIMAL_ATS",
             "Minimal ATS",
-            "Best for ATS",
+            "Pure ATS",
             "Pure single-column monochrome layout engineered for maximum ATS parsing accuracy.",
             "Zero visual distractions with high-contrast section headers, standard Helvetica typography, and strict chronological reading order.",
             "ATS",
             true,
             false,
-            1,
+            2,
             new TemplateStyle(
                 "SINGLE_COLUMN_CLASSIC",
                 "Helvetica",
@@ -90,7 +118,7 @@ public final class ResumeTemplateCatalog {
                 "#4B5563",
                 HeaderAlignment.LEFT,
                 DividerStyle.THIN_LINE,
-                "-",
+                "•",
                 Density.COMFORTABLE,
                 STANDARD_SECTION_ORDER,
                 19f,
@@ -107,7 +135,7 @@ public final class ResumeTemplateCatalog {
             "MODERN",
             true,
             false,
-            2,
+            3,
             new TemplateStyle(
                 "MODERN_ACCENT",
                 "Helvetica",
@@ -118,7 +146,7 @@ public final class ResumeTemplateCatalog {
                 "#475569",
                 HeaderAlignment.LEFT,
                 DividerStyle.ACCENT_LINE,
-                "-",
+                "•",
                 Density.COMFORTABLE,
                 STANDARD_SECTION_ORDER,
                 20f,
@@ -135,7 +163,7 @@ public final class ResumeTemplateCatalog {
             "EXECUTIVE",
             true,
             false,
-            3,
+            4,
             new TemplateStyle(
                 "EXECUTIVE_SERIF",
                 "Helvetica",
@@ -146,7 +174,7 @@ public final class ResumeTemplateCatalog {
                 "#475569",
                 HeaderAlignment.CENTER,
                 DividerStyle.DOUBLE_RULE,
-                "-",
+                "•",
                 Density.SPACIOUS,
                 STANDARD_SECTION_ORDER,
                 21f,
@@ -163,7 +191,7 @@ public final class ResumeTemplateCatalog {
             "TECH",
             true,
             false,
-            4,
+            5,
             new TemplateStyle(
                 "TECH_COMPACT",
                 "Helvetica",
@@ -174,7 +202,7 @@ public final class ResumeTemplateCatalog {
                 "#4B5563",
                 HeaderAlignment.LEFT,
                 DividerStyle.ACCENT_BAR,
-                "-",
+                "•",
                 Density.COMPACT,
                 TECH_SECTION_ORDER,
                 18.5f,
@@ -191,7 +219,7 @@ public final class ResumeTemplateCatalog {
             "CREATIVE",
             true,
             false,
-            5,
+            6,
             new TemplateStyle(
                 "TWO_TONE_BANNER",
                 "Helvetica",
@@ -202,40 +230,12 @@ public final class ResumeTemplateCatalog {
                 "#4B5563",
                 HeaderAlignment.LEFT,
                 DividerStyle.SOFT_TINT,
-                "-",
+                "•",
                 Density.COMFORTABLE,
                 STANDARD_SECTION_ORDER,
                 20f,
                 10.5f,
                 9.8f
-            )
-        ),
-        new TemplateDefinition(
-            "CLASSIC_ACADEMIC",
-            "Classic Academic",
-            "Academic & OPT",
-            "Education-first scholarly format highlighting research, GPA, coursework, and projects.",
-            "Tailored for university students, OPT/F-1 graduates, and research candidates by elevating Education and Projects ahead of Experience when relevant.",
-            "ACADEMIC",
-            true,
-            false,
-            6,
-            new TemplateStyle(
-                "ACADEMIC_CLASSIC",
-                "Times-Roman",
-                "Times-Roman",
-                "#1D4ED8",
-                "#111827",
-                "#111827",
-                "#4B5563",
-                HeaderAlignment.CENTER,
-                DividerStyle.THIN_LINE,
-                "-",
-                Density.COMFORTABLE,
-                ACADEMIC_SECTION_ORDER,
-                20f,
-                11f,
-                10f
             )
         )
     );
@@ -262,21 +262,20 @@ public final class ResumeTemplateCatalog {
             .replace('-', '_')
             .replace(' ', '_')
             .toUpperCase(Locale.ROOT);
-        // Accept friendly frontend display names as aliases
         return switch (normalized) {
+            case "ATS_MODERN_PROFESSIONAL", "ATS_MODERN_PRO", "ATS_MODERN" -> "ATS_MODERN_PROFESSIONAL";
             case "MINIMAL_ATS", "MINIMAL" -> "MINIMAL_ATS";
             case "MODERN_PROFESSIONAL", "MODERN" -> "MODERN_PROFESSIONAL";
             case "EXECUTIVE_LUXURY", "EXECUTIVE" -> "EXECUTIVE_LUXURY";
             case "SILICON_VALLEY", "TECH" -> "SILICON_VALLEY";
             case "CREATIVE_PROFESSIONAL", "CREATIVE" -> "CREATIVE_PROFESSIONAL";
-            case "CLASSIC_ACADEMIC", "ACADEMIC", "STUDENT_OPT" -> "CLASSIC_ACADEMIC";
             default -> normalized;
         };
     }
 
     /**
      * Generates a crisp vector miniature preview SVG reflecting the template's real header geometry,
-     * palette, section dividers, and typography hierarchy for UI template cards.
+     * palette, categorized skills / right-aligned date structure, and typography hierarchy.
      */
     public static String renderPreviewSvg(TemplateDefinition template) {
         TemplateStyle s = template.style();
@@ -285,9 +284,10 @@ public final class ResumeTemplateCatalog {
         boolean centered = s.headerAlignment() == HeaderAlignment.CENTER;
         boolean hasBanner = "TWO_TONE_BANNER".equals(s.layoutStyle());
         boolean hasLeftStripe = "MODERN_ACCENT".equals(s.layoutStyle());
+        boolean isAtsModernPro = "ATS_MODERN_PRO".equals(s.layoutStyle());
         boolean isCompact = s.density() == Density.COMPACT;
 
-        StringBuilder svg = new StringBuilder(1400);
+        StringBuilder svg = new StringBuilder(1600);
         svg.append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 236\" width=\"180\" height=\"236\" role=\"img\" aria-label=\"")
             .append(escapeXml(template.name()))
             .append(" preview\">\n");
@@ -302,22 +302,22 @@ public final class ResumeTemplateCatalog {
             svg.append("  <rect x=\"14\" y=\"10\" width=\"152\" height=\"2\" fill=\"").append(secondary).append("\"/>\n");
         }
 
-        // Name & subtitle header bars
-        int nameX = centered ? 45 : (hasLeftStripe ? 20 : 14);
-        int nameW = centered ? 90 : 88;
-        int subX = centered ? 55 : nameX;
-        int subW = centered ? 70 : 62;
-        svg.append("  <rect x=\"").append(nameX).append("\" y=\"16\" width=\"").append(nameW).append("\" height=\"8\" rx=\"2\" fill=\"").append(secondary).append("\"/>\n");
-        svg.append("  <rect x=\"").append(subX).append("\" y=\"28\" width=\"").append(subW).append("\" height=\"4\" rx=\"2\" fill=\"").append(accent).append("\"/>\n");
-        svg.append("  <rect x=\"").append(centered ? 32 : nameX).append("\" y=\"36\" width=\"").append(centered ? 116 : 124).append("\" height=\"3\" rx=\"1.5\" fill=\"#CBD5E1\"/>\n");
+        int nameX = centered ? 40 : (hasLeftStripe ? 20 : 14);
+        int nameW = centered ? 100 : 88;
+        int subX = centered ? 35 : nameX;
+        int subW = centered ? 110 : 62;
+        svg.append("  <rect x=\"").append(nameX).append("\" y=\"15\" width=\"").append(nameW).append("\" height=\"8\" rx=\"2\" fill=\"").append(secondary).append("\"/>\n");
+        svg.append("  <rect x=\"").append(subX).append("\" y=\"26\" width=\"").append(subW).append("\" height=\"4\" rx=\"2\" fill=\"").append(accent).append("\"/>\n");
+        svg.append("  <rect x=\"").append(centered ? 28 : nameX).append("\" y=\"33\" width=\"").append(centered ? 124 : 124).append("\" height=\"3\" rx=\"1.5\" fill=\"#94A3B8\"/>\n");
 
-        if ("EXECUTIVE_SERIF".equals(s.layoutStyle())) {
+        if (isAtsModernPro) {
+            svg.append("  <line x1=\"14\" y1=\"41\" x2=\"166\" y2=\"41\" stroke=\"").append(accent).append("\" stroke-width=\"1.4\"/>\n");
+        } else if ("EXECUTIVE_SERIF".equals(s.layoutStyle())) {
             svg.append("  <line x1=\"14\" y1=\"45\" x2=\"166\" y2=\"45\" stroke=\"").append(accent).append("\" stroke-width=\"1.2\"/>\n");
             svg.append("  <line x1=\"14\" y1=\"47.5\" x2=\"166\" y2=\"47.5\" stroke=\"").append(secondary).append("\" stroke-width=\"0.6\"/>\n");
         }
 
-        // Section blocks reflecting section order and density
-        int y = 56;
+        int y = isAtsModernPro ? 49 : 56;
         int stepGap = isCompact ? 34 : 38;
         List<String> previewSections = s.defaultSectionOrder().subList(0, Math.min(4, s.defaultSectionOrder().size()));
         for (String sec : previewSections) {
@@ -325,11 +325,17 @@ public final class ResumeTemplateCatalog {
                 svg.append("  <rect x=\"14\" y=\"").append(y).append("\" width=\"152\" height=\"9\" rx=\"2\" fill=\"").append(accent).append("\" fill-opacity=\"0.10\"/>\n");
                 svg.append("  <rect x=\"17\" y=\"").append(y + 2.5).append("\" width=\"42\" height=\"4\" rx=\"1.5\" fill=\"").append(accent).append("\"/>\n");
             } else {
-                svg.append("  <rect x=\"14\" y=\"").append(y).append("\" width=\"46\" height=\"4\" rx=\"1.5\" fill=\"").append(accent).append("\"/>\n");
-                svg.append("  <line x1=\"14\" y1=\"").append(y + 7).append("\" x2=\"166\" y2=\"").append(y + 7).append("\" stroke=\"").append(accent).append("\" stroke-opacity=\"0.35\" stroke-width=\"0.8\"/>\n");
+                svg.append("  <rect x=\"14\" y=\"").append(y).append("\" width=\"54\" height=\"4\" rx=\"1.5\" fill=\"").append(accent).append("\"/>\n");
+                svg.append("  <line x1=\"14\" y1=\"").append(y + 7).append("\" x2=\"166\" y2=\"").append(y + 7).append("\" stroke=\"").append(accent).append("\" stroke-opacity=\"").append(isAtsModernPro ? "0.85" : "0.35").append("\" stroke-width=\"0.9\"/>\n");
             }
 
-            if ("SKILLS".equals(sec)) {
+            if ("SKILLS".equals(sec) && isAtsModernPro) {
+                for (int r = 0; r < 3; r++) {
+                    int ry = y + 11 + (r * 7);
+                    svg.append("  <rect x=\"14\" y=\"").append(ry).append("\" width=\"34\" height=\"3.5\" rx=\"1\" fill=\"#334155\"/>\n");
+                    svg.append("  <rect x=\"54\" y=\"").append(ry).append("\" width=\"108\" height=\"3\" rx=\"1.2\" fill=\"#94A3B8\"/>\n");
+                }
+            } else if ("SKILLS".equals(sec)) {
                 int pillX = 14;
                 for (int p = 0; p < 4; p++) {
                     int pw = 28 + (p % 2) * 8;
@@ -337,6 +343,13 @@ public final class ResumeTemplateCatalog {
                     pillX += pw + 4;
                 }
                 svg.append("  <rect x=\"14\" y=\"").append(y + 22).append("\" width=\"95\" height=\"3\" rx=\"1.5\" fill=\"#CBD5E1\"/>\n");
+            } else if ("EXPERIENCE".equals(sec) && isAtsModernPro) {
+                svg.append("  <rect x=\"14\" y=\"").append(y + 11).append("\" width=\"84\" height=\"3.8\" rx=\"1.2\" fill=\"#1E293B\"/>\n");
+                svg.append("  <rect x=\"134\" y=\"").append(y + 11).append("\" width=\"32\" height=\"3.5\" rx=\"1.2\" fill=\"#334155\"/>\n");
+                svg.append("  <circle cx=\"18\" cy=\"").append(y + 19).append("\" r=\"1.3\" fill=\"#334155\"/>\n");
+                svg.append("  <rect x=\"23\" y=\"").append(y + 17.5).append("\" width=\"138\" height=\"2.8\" rx=\"1.2\" fill=\"#94A3B8\"/>\n");
+                svg.append("  <circle cx=\"18\" cy=\"").append(y + 25).append("\" r=\"1.3\" fill=\"#334155\"/>\n");
+                svg.append("  <rect x=\"23\" y=\"").append(y + 23.5).append("\" width=\"126\" height=\"2.8\" rx=\"1.2\" fill=\"#94A3B8\"/>\n");
             } else {
                 svg.append("  <rect x=\"14\" y=\"").append(y + 11).append("\" width=\"96\" height=\"3.5\" rx=\"1.5\" fill=\"#64748B\"/>\n");
                 svg.append("  <rect x=\"18\" y=\"").append(y + 17).append("\" width=\"142\" height=\"2.8\" rx=\"1.4\" fill=\"#CBD5E1\"/>\n");
@@ -348,6 +361,9 @@ public final class ResumeTemplateCatalog {
             y += stepGap;
         }
 
+        if (isAtsModernPro) {
+            svg.append("  <rect x=\"54\" y=\"222\" width=\"72\" height=\"2.6\" rx=\"1.3\" fill=\"#94A3B8\"/>\n");
+        }
         svg.append("</svg>");
         return svg.toString();
     }

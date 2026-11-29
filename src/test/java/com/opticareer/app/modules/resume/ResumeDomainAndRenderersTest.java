@@ -108,11 +108,14 @@ class ResumeDomainAndRenderersTest {
     }
 
     @Test
-    void allSixTemplatesProvideDistinctLayoutsAndValidSvgPreviews() {
+    void allSixTemplatesExcludeAcademicAndFeatureAtsModernProfessionalFirst() {
         assertThat(ResumeTemplateCatalog.TEMPLATES).hasSize(6);
+        assertThat(ResumeTemplateCatalog.TEMPLATES.get(0).code()).isEqualTo("ATS_MODERN_PROFESSIONAL");
+        assertThat(ResumeTemplateCatalog.TEMPLATES.get(0).name()).isEqualTo("ATS Modern Professional");
+        assertThat(ResumeTemplateCatalog.TEMPLATES).noneMatch(t -> "CLASSIC_ACADEMIC".equals(t.code()));
+        assertThat(ResumeTemplateCatalog.find("ATS Modern Professional")).isPresent();
         assertThat(ResumeTemplateCatalog.find("Minimal ATS")).isPresent();
         assertThat(ResumeTemplateCatalog.find("Silicon valley")).isPresent();
-        assertThat(ResumeTemplateCatalog.find("Classic Academic")).isPresent();
 
         for (TemplateDefinition tpl : ResumeTemplateCatalog.TEMPLATES) {
             String svg = ResumeTemplateCatalog.renderPreviewSvg(tpl);
@@ -120,6 +123,134 @@ class ResumeDomainAndRenderersTest {
             assertThat(svg).contains(tpl.name());
             assertThat(svg).contains(tpl.style().accentColor());
         }
+    }
+
+    @Test
+    void atsModernProfessionalReproducesClientUploadedMultiPageLayoutInPdfAndDocx() {
+        ResumeContent emranResume = new ResumeContent(
+            new Contact(
+                "Md. Emran Hossain",
+                "DEVOPS ENGINEER | CLOUD & INFRASTRUCTURE OPERATIONS",
+                "example@cloudqube.co",
+                "+1 929-570-TEST",
+                "San Francisco",
+                "California",
+                "",
+                "United States",
+                "",
+                "",
+                ""
+            ),
+            "DevOps and cloud infrastructure professional with 10+ years of enterprise systems, server, networking, and technical operations experience, strengthened by hands-on AWS, Terraform, Docker, Kubernetes, Linux, and CI/CD projects.",
+            List.of(
+                new EducationItem(
+                    "edu-1", "Completed", "Master of Science in Information Technology – Cloud Computing",
+                    "Westcliff University", "Cloud Computing", "California", "", "California", "",
+                    "", "", "", "2025", false, "", "", List.of(), "", "", List.of(), "Summa Cum Laude"
+                ),
+                new EducationItem(
+                    "edu-2", "Completed", "Bachelor of Science in Electronics and Telecommunication Engineering",
+                    "Southeast University", "Engineering", "", "", "Bangladesh", "",
+                    "", "", "", "2012", false, "", "", List.of(), "", "", List.of(), ""
+                )
+            ),
+            new SkillsSection(
+                List.of("AWS", "Terraform", "Docker", "Kubernetes", "Jenkins", "Linux", "Git", "Bash"),
+                List.of("Incident Response", "Technical Documentation"),
+                List.of(),
+                List.of(
+                    new SkillCategory("Cloud", "AWS: EC2, S3, IAM, VPC, Route 53, CloudWatch, ELB/ALB, Auto Scaling, ACM, CloudFront; Azure fundamentals"),
+                    new SkillCategory("Infrastructure as Code", "Terraform: reusable modules, S3 remote state, environment-specific dev/stage/prod configurations"),
+                    new SkillCategory("Containers & Orchestration", "Docker, Dockerfiles, image/container lifecycle, Kubernetes, K3s, services and deployments"),
+                    new SkillCategory("CI/CD & Source Control", "Git, GitHub, Jenkins, GitHub Actions concepts, automated build/deploy workflows"),
+                    new SkillCategory("Systems & Networking", "Linux, Windows Server, Active Directory, Group Policy, TCP/IP, DNS, VPN, firewalls, load balancing"),
+                    new SkillCategory("Automation & Operations", "Bash, Go fundamentals, CloudWatch, logging, metrics, alerts, incident response, SOPs")
+                )
+            ),
+            List.of(
+                new ExperienceItem(
+                    "exp-1", "Technical Manager", "The Alpha Engineering", "", "", "Dhaka, Bangladesh",
+                    "Nov", "2021", "Sep", "2022", false,
+                    List.of(
+                        "Coordinated daily technical operations, cross-functional teams, client communication, staff development, and service-improvement initiatives.",
+                        "Prepared operational and employee-performance reports, managed competing priorities, and maintained accountability for technical outcomes.",
+                        "Trained staff and junior managers while supporting consistent delivery of business and technical services."
+                    ),
+                    ""
+                ),
+                new ExperienceItem(
+                    "exp-2", "Deputy Manager / Assistant Manager / Senior Executive", "Tech Valley Solutions Ltd.", "", "", "Dhaka, Bangladesh",
+                    "May", "2013", "Oct", "2021", false,
+                    List.of(
+                        "Administered Windows/Linux servers, Active Directory, user access, permissions, Group Policy, storage, file/print services, and third-party enterprise applications.",
+                        "Monitored infrastructure and investigated performance, availability, hardware, software, and TCP/IP connectivity issues to restore service and reduce disruption.",
+                        "Supported routers, switches, firewalls, VPNs, load balancers, server hardware, endpoints, and secure network connectivity across client environments.",
+                        "Coordinated with global service-desk teams on incident triage, escalation, resolution, stakeholder communication, and operational reporting.",
+                        "Created technical procedures, support documentation, backup/archival practices, end-user reporting processes, and system/network designs.",
+                        "Supervised and mentored IT personnel and contributed to security controls, infrastructure planning, maintenance, and continuous improvement."
+                    ),
+                    "Selected enterprise environments: Ericsson, Novartis, Nokia, Carrefour, BASF, Master Builders Solutions, Philip Morris International, and Wärtsilä."
+                ),
+                new ExperienceItem(
+                    "exp-3", "Systems Support Engineer", "QUBEE (Augere Wireless Broadband Bangladesh Ltd.)", "", "", "Dhaka, Bangladesh",
+                    "Mar", "2010", "Apr", "2013", false,
+                    List.of(
+                        "Installed and configured operating systems, client devices, software, network connectivity, and peripheral hardware.",
+                        "Resolved onsite and remote hardware, software, and networking incidents and documented support activity and outcomes."
+                    ),
+                    ""
+                )
+            ),
+            List.of(
+                new ProjectItem(
+                    "p-1", "Terraform Multi-Environment AWS Platform", "Technical Project", "", "", "", "", "", false,
+                    "", "", "", List.of("Terraform", "AWS", "S3", "IAM", "VPC"), "",
+                    List.of(
+                        "Built reusable network, security-group, storage, and IAM modules for development, staging, and production environments.",
+                        "Configured S3 remote state and used environment-specific configuration for repeatable deployments."
+                    ),
+                    List.of()
+                ),
+                new ProjectItem(
+                    "p-2", "Kubernetes Operations Lab", "Technical Project", "", "", "", "", "", false,
+                    "", "", "", List.of("Kubernetes", "K3s", "Docker", "Linux"), "",
+                    List.of(
+                        "Deployed and managed test workloads, services, and container orchestration components in an EC2-based K3s environment."
+                    ),
+                    List.of()
+                )
+            ),
+            new CareerTarget("DevOps Engineer", "Senior", List.of(), List.of()),
+            List.of(
+                new CertificationItem("c-1", "AWS Certified Solutions Architect – Associate (SAA-C02)", "", "", ""),
+                new CertificationItem("c-2", "Red Hat Certified System Administrator (RHCSA)", "", "", "")
+            ),
+            List.of("RHCE", "Docker", "CCNA Routing & Switching", "Microsoft Exchange Server 2013", "Enterprise security and print-server technologies")
+        );
+
+        TemplateDefinition flagship = ResumeTemplateCatalog.resolveOrDefault("ATS_MODERN_PROFESSIONAL");
+        byte[] pdfBytes = pdfRenderer.render(emranResume, flagship);
+        ParsedDocument parsedPdf = parser.parse(pdfBytes, "application/pdf");
+
+        assertThat(parsedPdf.pageCount()).isGreaterThanOrEqualTo(2);
+        assertThat(parsedPdf.ocrUsed()).isFalse();
+        String normalizedPdfText = parsedPdf.rawText().replaceAll("\\s+", " ");
+        assertThat(normalizedPdfText).contains("MD. EMRAN HOSSAIN");
+        assertThat(normalizedPdfText).contains("TECHNICAL SKILLS");
+        assertThat(normalizedPdfText).contains("Infrastructure as Code");
+        assertThat(normalizedPdfText).contains("Selected enterprise environments: Ericsson");
+        assertThat(normalizedPdfText).contains("Master of Science in Information Technology – Cloud Computing | Westcliff University, California | 2025 | Summa Cum Laude");
+        assertThat(normalizedPdfText).contains("PROFESSIONAL TRAINING");
+        assertThat(normalizedPdfText).contains("Md. Emran Hossain | DEVOPS ENGINEER Resume | 1");
+
+        AnalysisResult eval = scoreEngine.analyze(parsedPdf, "DevOps Engineer", null);
+        assertThat(eval.atsScore()).isGreaterThanOrEqualTo(85);
+
+        byte[] docxBytes = docxRenderer.render(emranResume, flagship);
+        ParsedDocument parsedDocx = parser.parse(docxBytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        assertThat(parsedDocx.rawText()).contains("MD. EMRAN HOSSAIN");
+        assertThat(parsedDocx.rawText()).contains("Terraform Multi-Environment AWS Platform");
+        assertThat(parsedDocx.rawText()).contains("PROFESSIONAL TRAINING");
     }
 
     @Test
