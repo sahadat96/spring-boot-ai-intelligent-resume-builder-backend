@@ -114,6 +114,37 @@ public final class ExportFormattingHelper {
         return ed.degree() + " in " + ed.fieldOfStudy();
     }
 
+    public static String formatEducationYear(EducationItem ed) {
+        if (!ed.endYear().isBlank()) {
+            return (!ed.startYear().isBlank() && !ed.startMonth().isBlank()
+                ? formatDates(ed.startMonth(), ed.startYear(), ed.endMonth(), ed.endYear(), ed.currentlyStudying())
+                : ed.endYear());
+        }
+        return formatDates(ed.startMonth(), ed.startYear(), ed.endMonth(), ed.endYear(), ed.currentlyStudying());
+    }
+
+    public static String formatEducationSingleLine(EducationItem ed) {
+        List<String> segments = new ArrayList<>();
+        String degree = formatEducationTitle(ed);
+        if (!degree.isBlank()) segments.add(degree);
+
+        String inst = ed.institution();
+        if (!inst.isBlank()) {
+            String edLoc = joinUniqueComma(ed.city(), ed.country().isBlank() ? ed.state() : ed.country());
+            segments.add(!edLoc.isBlank() && !inst.toLowerCase(Locale.ROOT).contains(edLoc.toLowerCase(Locale.ROOT))
+                ? inst + ", " + edLoc
+                : inst);
+        }
+
+        String year = formatEducationYear(ed);
+        if (!year.isBlank()) segments.add(year);
+
+        if (!ed.honors().isBlank()) segments.add(ed.honors());
+        else if (!ed.gpa().isBlank()) segments.add("GPA: " + ed.gpa() + (!ed.gpaScale().isBlank() ? "/" + ed.gpaScale() : ""));
+
+        return String.join(" | ", segments);
+    }
+
     public static String formatEducationSubtitle(EducationItem ed) {
         List<String> parts = new ArrayList<>();
         String inst = ed.institution();
@@ -123,9 +154,7 @@ public final class ExportFormattingHelper {
                 ? inst + ", " + edLoc
                 : inst);
         }
-        String endOrRange = !ed.endYear().isBlank()
-            ? (!ed.startYear().isBlank() && !ed.startMonth().isBlank() ? formatDates(ed.startMonth(), ed.startYear(), ed.endMonth(), ed.endYear(), ed.currentlyStudying()) : ed.endYear())
-            : formatDates(ed.startMonth(), ed.startYear(), ed.endMonth(), ed.endYear(), ed.currentlyStudying());
+        String endOrRange = formatEducationYear(ed);
         if (!endOrRange.isBlank()) parts.add(endOrRange);
         if (!ed.honors().isBlank()) parts.add(ed.honors());
         else if (!ed.gpa().isBlank()) parts.add("GPA: " + ed.gpa() + (!ed.gpaScale().isBlank() ? "/" + ed.gpaScale() : ""));

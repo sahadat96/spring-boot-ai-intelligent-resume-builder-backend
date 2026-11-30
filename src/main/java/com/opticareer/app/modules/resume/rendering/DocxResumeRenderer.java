@@ -4,6 +4,7 @@ import com.opticareer.app.modules.resume.domain.ResumeContent;
 import com.opticareer.app.modules.resume.domain.ResumeContent.*;
 import com.opticareer.app.modules.resume.domain.ResumeTemplateCatalog;
 import com.opticareer.app.modules.resume.domain.ResumeTemplateCatalog.Density;
+import com.opticareer.app.modules.resume.domain.ResumeTemplateCatalog.DividerStyle;
 import com.opticareer.app.modules.resume.domain.ResumeTemplateCatalog.HeaderAlignment;
 import com.opticareer.app.modules.resume.domain.ResumeTemplateCatalog.TemplateDefinition;
 import com.opticareer.app.modules.resume.domain.ResumeTemplateCatalog.TemplateStyle;
@@ -341,28 +342,34 @@ public class DocxResumeRenderer {
         addSectionHeading(doc, "EDUCATION", style, headFont, accentHex, isAtsModernPro);
         for (EducationItem ed : items) {
             if (ed.degree().isBlank() && ed.institution().isBlank()) continue;
-            String title = ExportFormattingHelper.formatEducationTitle(ed);
-            String sub = ExportFormattingHelper.formatEducationSubtitle(ed);
 
-            if (isAtsModernPro && !title.isBlank()) {
-                XWPFParagraph ep = doc.createParagraph();
-                ep.setSpacingBefore(30);
-                ep.setSpacingAfter(30);
-                XWPFRun r1 = ep.createRun();
-                r1.setFontFamily(bodyFont);
-                r1.setFontSize(9);
-                r1.setBold(true);
-                r1.setColor(secondaryHex);
-                r1.setText(title);
+            if (isAtsModernPro) {
+                String singleLine = ExportFormattingHelper.formatEducationSingleLine(ed);
+                if (!singleLine.isBlank()) {
+                    String title = ExportFormattingHelper.formatEducationTitle(ed);
+                    String rest = singleLine.startsWith(title) ? singleLine.substring(title.length()) : " | " + singleLine;
 
-                if (!sub.isBlank()) {
-                    XWPFRun r2 = ep.createRun();
-                    r2.setFontFamily(bodyFont);
-                    r2.setFontSize(9);
-                    r2.setColor(textHex);
-                    r2.setText(" | " + sub);
+                    XWPFParagraph ep = doc.createParagraph();
+                    ep.setSpacingBefore(30);
+                    ep.setSpacingAfter(30);
+                    XWPFRun r1 = ep.createRun();
+                    r1.setFontFamily(bodyFont);
+                    r1.setFontSize(9);
+                    r1.setBold(true);
+                    r1.setColor(secondaryHex);
+                    r1.setText(title);
+
+                    if (!rest.isBlank()) {
+                        XWPFRun r2 = ep.createRun();
+                        r2.setFontFamily(bodyFont);
+                        r2.setFontSize(9);
+                        r2.setColor(textHex);
+                        r2.setText(rest);
+                    }
                 }
             } else {
+                String title = ExportFormattingHelper.formatEducationTitle(ed);
+                String sub = ExportFormattingHelper.formatEducationSubtitle(ed);
                 if (!title.isBlank()) addItemTitle(doc, title, bodyFont, secondaryHex);
                 if (!sub.isBlank()) addItemSubtitle(doc, sub, bodyFont, mutedHex);
             }
@@ -420,9 +427,15 @@ public class DocxResumeRenderer {
         XWPFParagraph p = doc.createParagraph();
         p.setSpacingBefore(120);
         p.setSpacingAfter(50);
-        applyBottomBorder(p, accentHex, solidAccentBorder ? 8 : 6);
-        if ("ACCENT_BAR".equals(style.dividerStyle().name()) || "SOFT_TINT".equals(style.dividerStyle().name())) {
+        if (style.dividerStyle() == DividerStyle.DOUBLE_RULE) {
+            applyBottomBorder(p, accentHex, 8);
+        } else if (style.dividerStyle() == DividerStyle.THIN_LINE) {
+            applyBottomBorder(p, accentHex, 4);
+        } else if (style.dividerStyle() == DividerStyle.ACCENT_BAR || style.dividerStyle() == DividerStyle.SOFT_TINT) {
             applyShading(p, "F1F5F9");
+            applyBottomBorder(p, accentHex, 6);
+        } else {
+            applyBottomBorder(p, accentHex, solidAccentBorder ? 8 : 6);
         }
         XWPFRun r = p.createRun();
         r.setFontFamily(headFont);

@@ -254,7 +254,8 @@ public class PdfResumeRenderer {
                 }
             } else {
                 if (!item.jobTitle().isBlank()) {
-                    c.drawWrapped(item.jobTitle(), c.bodyBoldFont, fontSize + 0.4f, c.secondaryColor, 0f);
+                    Color roleColor = "MODERN_ACCENT".equals(c.style.layoutStyle()) ? c.accentColor : c.secondaryColor;
+                    c.drawWrapped(item.jobTitle(), c.bodyBoldFont, fontSize + 0.4f, roleColor, 0f);
                 }
                 String sub = ExportFormattingHelper.formatExperienceSubtitle(item);
                 if (!sub.isBlank()) {
@@ -340,13 +341,17 @@ public class PdfResumeRenderer {
         for (EducationItem ed : education) {
             if (ed.degree().isBlank() && ed.institution().isBlank()) continue;
             c.ensureSpace(28f);
-            String title = ExportFormattingHelper.formatEducationTitle(ed);
-            String sub = ExportFormattingHelper.formatEducationSubtitle(ed);
 
-            if (isAtsModernPro && !title.isBlank()) {
-                String rest = !sub.isBlank() ? " | " + sub : "";
-                c.drawInlineBoldThenRegular(title, rest, fontSize);
+            if (isAtsModernPro) {
+                String singleLine = ExportFormattingHelper.formatEducationSingleLine(ed);
+                if (!singleLine.isBlank()) {
+                    String title = ExportFormattingHelper.formatEducationTitle(ed);
+                    String rest = singleLine.startsWith(title) ? singleLine.substring(title.length()) : " | " + singleLine;
+                    c.drawInlineBoldThenRegular(title, rest, fontSize);
+                }
             } else {
+                String title = ExportFormattingHelper.formatEducationTitle(ed);
+                String sub = ExportFormattingHelper.formatEducationSubtitle(ed);
                 if (!title.isBlank()) {
                     c.drawWrapped(title, c.bodyBoldFont, fontSize + 0.3f, c.secondaryColor, 0f);
                 }
@@ -475,14 +480,38 @@ public class PdfResumeRenderer {
         void renderSectionHeader(String title, boolean solidAccentRule) throws IOException {
             ensureSpace(28f);
             float hs = style.sectionHeadingSizePt();
-            if (style.dividerStyle() == DividerStyle.ACCENT_BAR || style.dividerStyle() == DividerStyle.SOFT_TINT) {
-                drawFilledRect(margin, y - 3f, contentWidth, hs + 5f, lighten(accentColor, 0.92f));
-                drawLineAt(margin + 5f, title, headingBoldFont, hs, accentColor);
-                y -= (hs + 9f);
-            } else {
+            if (style.dividerStyle() == DividerStyle.ACCENT_BAR) {
+                // Silicon Valley: light tinted background box with solid 3.5pt left indicator strip
+                Color tintBg = lighten(accentColor, 0.93f);
+                drawFilledRect(margin, y - 3.5f, contentWidth, hs + 6f, tintBg);
+                drawFilledRect(margin, y - 3.5f, 3.5f, hs + 6f, accentColor);
+                drawLineAt(margin + 8f, title, headingBoldFont, hs, accentColor);
+                y -= (hs + 10f);
+            } else if (style.dividerStyle() == DividerStyle.SOFT_TINT) {
+                // Creative Professional: soft tinted background pill
+                Color tintBg = lighten(accentColor, 0.90f);
+                drawFilledRect(margin, y - 3.5f, contentWidth, hs + 6f, tintBg);
+                drawLineAt(margin + 6f, title, headingBoldFont, hs, secondaryColor);
+                y -= (hs + 10f);
+            } else if (style.dividerStyle() == DividerStyle.DOUBLE_RULE) {
+                // Executive Luxury: Navy heading, 5.5pt gap below baseline, 1.2pt navy rule, 2.5pt gap, 0.75pt amber/gold rule, 8.0pt gap before first entry
+                drawLineAt(margin, title, headingBoldFont, hs, accentColor);
+                y -= 5.5f;
+                drawRule(accentColor, 1.2f);
+                y -= 2.5f;
+                drawRule(secondaryColor, 0.75f);
+                y -= 8.0f;
+            } else if (style.dividerStyle() == DividerStyle.THIN_LINE) {
+                // Minimal ATS: single plain dark slate hairline rule across content width
                 drawLineAt(margin, title, headingBoldFont, hs, accentColor);
                 y -= (hs * 0.40f);
-                drawRule(solidAccentRule ? accentColor : (style.dividerStyle() == DividerStyle.THIN_LINE ? new Color(203, 213, 225) : accentColor), solidAccentRule ? 0.95f : 0.7f);
+                drawRule(accentColor, 0.5f);
+                y -= lineStep(hs);
+            } else {
+                // ACCENT_LINE (ATS Modern Pro, Modern Professional): clean solid accent line
+                drawLineAt(margin, title, headingBoldFont, hs, accentColor);
+                y -= (hs * 0.40f);
+                drawRule(accentColor, solidAccentRule ? 1.25f : 0.95f);
                 y -= lineStep(hs);
             }
         }
