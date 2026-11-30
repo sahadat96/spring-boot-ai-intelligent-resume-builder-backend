@@ -54,7 +54,7 @@ public class PdfResumeRenderer {
             doc.getDocumentInformation().setCreator("OptiCareer ATS Resume Builder");
 
             PdfCanvas canvas = new PdfCanvas(doc, style);
-            renderHeader(canvas, content.contact(), style, isAtsModernPro);
+            renderHeader(canvas, content.contact(), content.careerTarget(), style, isAtsModernPro);
 
             for (String section : style.defaultSectionOrder()) {
                 switch (section) {
@@ -80,7 +80,7 @@ public class PdfResumeRenderer {
         }
     }
 
-    private void renderHeader(PdfCanvas c, Contact contact, TemplateStyle style, boolean isAtsModernPro) throws IOException {
+    private void renderHeader(PdfCanvas c, Contact contact, CareerTarget target, TemplateStyle style, boolean isAtsModernPro) throws IOException {
         boolean centered = style.headerAlignment() == HeaderAlignment.CENTER;
         boolean banner = "TWO_TONE_BANNER".equals(style.layoutStyle());
         boolean leftStripe = "MODERN_ACCENT".equals(style.layoutStyle());
@@ -88,9 +88,12 @@ public class PdfResumeRenderer {
 
         String name = !contact.fullName().isBlank() ? contact.fullName() : "Candidate Name";
         if (isAtsModernPro) name = name.toUpperCase(Locale.ROOT);
-        String headline = isAtsModernPro && !contact.targetRoleTitle().isBlank()
-            ? contact.targetRoleTitle().toUpperCase(Locale.ROOT)
-            : contact.targetRoleTitle();
+        String rawRole = !contact.targetRoleTitle().isBlank()
+            ? contact.targetRoleTitle()
+            : (target != null && !target.targetRole().isBlank() ? target.targetRole() : "");
+        String headline = isAtsModernPro && !rawRole.isBlank()
+            ? rawRole.toUpperCase(Locale.ROOT)
+            : rawRole;
 
         List<String> contactTokens = ExportFormattingHelper.contactLineTokens(contact);
 
@@ -143,7 +146,7 @@ public class PdfResumeRenderer {
 
         if (banner) {
             float bannerHeight = !headline.isBlank() ? 96f : 84f;
-            c.y = Math.min(c.y, PAGE_HEIGHT - bannerHeight - 16f);
+            c.y = PAGE_HEIGHT - bannerHeight - 3f - 24f;
         } else {
             c.y -= isAtsModernPro ? 2f : 4f;
             if (style.dividerStyle() == DividerStyle.DOUBLE_RULE) {
@@ -160,7 +163,8 @@ public class PdfResumeRenderer {
 
     private void renderSummary(PdfCanvas c, String summary, boolean isAtsModernPro) throws IOException {
         if (summary == null || summary.isBlank()) return;
-        c.renderSectionHeader("PROFESSIONAL SUMMARY", isAtsModernPro);
+        String title = "TWO_TONE_BANNER".equals(c.style.layoutStyle()) ? "SUMMARY" : "PROFESSIONAL SUMMARY";
+        c.renderSectionHeader(title, isAtsModernPro);
         c.drawWrapped(summary, c.bodyFont, c.style.bodyFontSizePt(), c.textColor, 0f);
         c.y -= c.sectionGap();
     }
@@ -503,11 +507,14 @@ public class PdfResumeRenderer {
                 drawLineAt(margin + 8f, title, headingBoldFont, hs, accentColor);
                 y -= (hs + 10f);
             } else if (style.dividerStyle() == DividerStyle.SOFT_TINT) {
-                // Creative Professional: soft tinted background pill
+                // Creative Professional: soft tinted background pill covering content width
+                float padX = 8f;
+                float textWidth = stringWidth(sanitizeForFont(title, headingBoldFont), headingBoldFont, hs);
+                float pillWidth = Math.min(contentWidth, textWidth + (padX * 2f));
                 Color tintBg = lighten(accentColor, 0.90f);
-                drawFilledRect(margin, y - 3.5f, contentWidth, hs + 6f, tintBg);
-                drawLineAt(margin + 6f, title, headingBoldFont, hs, secondaryColor);
-                y -= (hs + 10f);
+                drawFilledRect(margin, y - 3.5f, pillWidth, hs + 6f, tintBg);
+                drawLineAt(margin + padX, title, headingBoldFont, hs, accentColor);
+                y -= (hs + 12f);
             } else if (style.dividerStyle() == DividerStyle.DOUBLE_RULE) {
                 // Executive Luxury: Navy heading, 5.5pt gap below baseline, 1.2pt navy rule, 2.5pt gap, 0.75pt amber/gold rule, 8.0pt gap before first entry
                 drawLineAt(margin, title, headingBoldFont, hs, accentColor);
