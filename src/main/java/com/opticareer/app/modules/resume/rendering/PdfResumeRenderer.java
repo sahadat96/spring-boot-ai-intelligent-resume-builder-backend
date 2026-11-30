@@ -95,10 +95,10 @@ public class PdfResumeRenderer {
         List<String> contactTokens = ExportFormattingHelper.contactLineTokens(contact);
 
         if (banner) {
-            float bannerHeight = 82f;
+            float bannerHeight = !headline.isBlank() ? 96f : 84f;
             c.drawFilledRect(0, PAGE_HEIGHT - bannerHeight, PAGE_WIDTH, bannerHeight, lighten(c.accentColor, 0.90f));
             c.drawFilledRect(0, PAGE_HEIGHT - bannerHeight - 3f, PAGE_WIDTH, 3f, c.accentColor);
-            c.y = PAGE_HEIGHT - 34f;
+            c.y = PAGE_HEIGHT - 32f;
         } else if (execTopRule) {
             c.drawFilledRect(c.margin, PAGE_HEIGHT - 28f, c.contentWidth, 2f, c.secondaryColor);
             c.y = PAGE_HEIGHT - 46f;
@@ -123,7 +123,8 @@ public class PdfResumeRenderer {
             c.drawLineAt(c.margin + textXOffset, name, c.headingBoldFont, style.nameFontSizePt(), c.secondaryColor);
             c.y -= (style.nameFontSizePt() * 0.85f);
             if (!headline.isBlank()) {
-                c.drawLineAt(c.margin + textXOffset, headline, c.headingBoldFont, style.bodyFontSizePt() + 1.1f, c.accentColor);
+                Color headlineColor = banner ? c.accentColor : c.accentColor;
+                c.drawLineAt(c.margin + textXOffset, headline, c.headingBoldFont, style.bodyFontSizePt() + 1.1f, headlineColor);
                 c.y -= c.lineStep(style.bodyFontSizePt() + 2f);
             }
             if (!contactTokens.isEmpty()) {
@@ -141,7 +142,8 @@ public class PdfResumeRenderer {
         c.registerContactLinkIfPresent(contact.websiteUrl());
 
         if (banner) {
-            c.y = Math.min(c.y, PAGE_HEIGHT - 96f);
+            float bannerHeight = !headline.isBlank() ? 96f : 84f;
+            c.y = Math.min(c.y, PAGE_HEIGHT - bannerHeight - 16f);
         } else {
             c.y -= isAtsModernPro ? 2f : 4f;
             if (style.dividerStyle() == DividerStyle.DOUBLE_RULE) {
@@ -253,11 +255,24 @@ public class PdfResumeRenderer {
                     c.drawWrapped(item.contextNote(), c.bodyItalicFont, fontSize - 0.3f, c.textColor, 0f);
                 }
             } else {
+                String dates = ExportFormattingHelper.formatDates(
+                    item.startMonth(), item.startYear(), item.endMonth(), item.endYear(), item.currentlyWorking()
+                );
+                float dateWidth = !dates.isBlank() ? c.stringWidth(c.sanitizeForFont(dates, c.bodyFont), c.bodyFont, fontSize - 0.5f) : 0f;
+                float leftMaxWidth = dateWidth > 0 ? Math.max(200f, c.contentWidth - dateWidth - 12f) : c.contentWidth;
+
                 if (!item.jobTitle().isBlank()) {
                     Color roleColor = "MODERN_ACCENT".equals(c.style.layoutStyle()) ? c.accentColor : c.secondaryColor;
-                    c.drawWrapped(item.jobTitle(), c.bodyBoldFont, fontSize + 0.4f, roleColor, 0f);
+                    float startY = c.y;
+                    if (!dates.isBlank()) {
+                        c.drawLineAt(PAGE_WIDTH - c.margin - dateWidth, dates, c.bodyFont, fontSize - 0.5f, c.mutedColor);
+                    }
+                    c.drawWrappedAt(c.margin, leftMaxWidth, item.jobTitle(), c.bodyBoldFont, fontSize + 0.4f, roleColor);
+                } else if (!dates.isBlank()) {
+                    c.drawWrapped(dates, c.bodyFont, fontSize - 0.5f, c.mutedColor, 0f);
                 }
-                String sub = ExportFormattingHelper.formatExperienceSubtitle(item);
+
+                String sub = ExportFormattingHelper.formatExperienceCompanyAndLocation(item);
                 if (!sub.isBlank()) {
                     c.drawWrapped(sub, c.bodyItalicFont, fontSize - 0.3f, c.mutedColor, 0f);
                 }

@@ -161,6 +161,15 @@ public final class ExportFormattingHelper {
         return String.join(" | ", parts);
     }
 
+    public static String formatExperienceCompanyAndLocation(ExperienceItem exp) {
+        List<String> parts = new ArrayList<>();
+        if (!exp.company().isBlank()) parts.add(exp.company());
+        if (!exp.location().isBlank()) parts.add(exp.location());
+        String empType = !exp.customEmploymentType().isBlank() ? exp.customEmploymentType() : exp.employmentType();
+        if (!empType.isBlank() && !"Other".equalsIgnoreCase(empType)) parts.add(empType);
+        return String.join(" | ", parts);
+    }
+
     public static String formatExperienceSubtitle(ExperienceItem exp) {
         List<String> parts = new ArrayList<>();
         if (!exp.company().isBlank()) parts.add(exp.company());
