@@ -403,12 +403,12 @@ public class ResumeContentDocumentMapper {
 
         for (String rawLine : sectionText.split("\\R")) {
             String line = rawLine.strip();
-            if (line.isBlank()) continue;
+            if (line.isBlank() || isRunningHeaderOrFooter(line)) continue;
 
             boolean isBullet = BULLET_PREFIX_PATTERN.matcher(rawLine).find();
             if (isBullet) {
                 String bullet = BULLET_PREFIX_PATTERN.matcher(rawLine).replaceFirst("").strip();
-                if (!bullet.isBlank()) currentBullets.add(bullet);
+                if (!bullet.isBlank() && !isRunningHeaderOrFooter(bullet)) currentBullets.add(bullet);
                 continue;
             }
 
@@ -439,6 +439,11 @@ public class ResumeContentDocumentMapper {
                 currentLocation = parts.length > 2 ? parts[2].strip() : "";
             } else if (!currentTitle.isBlank() && currentCompany.isBlank() && line.length() < 80) {
                 currentCompany = line;
+            } else if (!currentTitle.isBlank() && !currentCompany.isBlank() && ((currentCompany.contains("(") && !currentCompany.contains(")") && line.contains(")")) || (currentCompany.endsWith("(") && line.contains(")")))) {
+                // Continuation of wrapped company name, e.g. "QUBEE (Augere" + "Wireless Broadband Bangladesh Ltd.)"
+                currentCompany = (currentCompany + " " + line).strip();
+            } else if (!currentTitle.isBlank() && currentLocation.isBlank() && currentBullets.isEmpty() && isProbableLocation(line)) {
+                currentLocation = line;
             } else if (!currentTitle.isBlank()) {
                 currentBullets.add(line);
             } else {
@@ -628,6 +633,32 @@ public class ResumeContentDocumentMapper {
         boolean current = endRaw != null && endRaw.toLowerCase(Locale.ROOT).matches("present|current|now");
         String[] end = current ? new String[]{"Present", ""} : splitMonthYear(endRaw);
         return new String[]{start[0], start[1], end[0], end[1], String.valueOf(current)};
+    }
+
+    private static boolean isRunningHeaderOrFooter(String line) {
+        if (line == null || line.isBlank()) return false;
+        String t = line.strip();
+        // Matches page numbers like "1", "2", "Page 1 of 2", "- 1 -"
+        if (t.matches("^(?:page\\s+)?\\d+(?:\\s+(?:of|/)\\s+\\d+)?$") || t.matches("^[-–—]\\s*\\d+\\s*[-–—]$")) {
+            return true;
+        }
+        // Matches running headers/footers e.g. "Md. Emran Hossain | DevOps & Cloud Infrastructure Resume | 1"
+        if (t.toLowerCase(Locale.ROOT).contains("resume") && t.contains("|") && t.matches(".*\\|\\s*\\d+$")) {
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isProbableLocation(String line) {
+        if (line == null || line.isBlank() || line.length() > 60) return false;
+        String t = line.strip();
+        if (t.startsWith("•") || t.startsWith("-") || t.startsWith("*")) return false;
+        // Contains comma (e.g. "Dhaka, Bangladesh", "San Francisco, CA") and starts with letter
+        return (t.contains(",") || t.matches("^[A-Za-z\\s]+$"))
+            && t.split("\\s+").length <= 5
+            && !t.toLowerCase(Locale.ROOT).contains("experience")
+            && !t.toLowerCase(Locale.ROOT).contains("responsibilities")
+            && !t.toLowerCase(Locale.ROOT).contains("environment");
     }
 
     private static String[] splitMonthYear(String token) {
