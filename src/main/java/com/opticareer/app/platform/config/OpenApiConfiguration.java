@@ -72,9 +72,9 @@ public class OpenApiConfiguration {
                   boolean open =
                       (path.startsWith("/api/v1/auth/") && !AUTHENTICATED_AUTH_PATHS.contains(path))
                           || path.startsWith("/api/v1/resume-templates")
+                          || path.startsWith("/api/v1/cover-letter-templates")
                           || java.util.Set.of(
                                   "/api/v1/billing/plans",
-                                  "/api/v1/cover-letter-templates",
                                   "/api/v1/webhooks/stripe")
                               .contains(path);
                   if (open)

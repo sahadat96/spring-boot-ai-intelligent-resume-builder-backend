@@ -93,6 +93,7 @@ public class SecurityConfiguration {
                 a.requestMatchers(
                         "/api/v1/auth/**",
                         "/api/v1/resume-templates/**",
+                        "/api/v1/cover-letter-templates/**",
                         "/swagger-ui/**",
                         "/swagger-ui.html",
                         "/v3/api-docs/**",
