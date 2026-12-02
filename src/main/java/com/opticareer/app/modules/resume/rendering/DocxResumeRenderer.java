@@ -154,36 +154,30 @@ public class DocxResumeRenderer {
             if (rows.isEmpty()) return;
             addSectionHeading(doc, "TECHNICAL SKILLS", style, headFont, accentHex, true);
 
-            XWPFTable table = doc.createTable(rows.size(), 2);
-            table.setWidth("100%");
-            stripTableBorders(table);
+            // Render 2-column layout cleanly with hanging-indent + left tab stop (zero table boxes/borders)
+            for (SkillCategory sc : rows) {
+                XWPFParagraph p = doc.createParagraph();
+                p.setSpacingBefore(15);
+                p.setSpacingAfter(25);
+                p.setIndentationLeft(2700);
+                p.setIndentationHanging(2700);
+                addLeftTabStop(p, 2700);
 
-            for (int i = 0; i < rows.size(); i++) {
-                SkillCategory sc = rows.get(i);
-                XWPFTableRow row = table.getRow(i);
+                XWPFRun catRun = p.createRun();
+                catRun.setFontFamily(bodyFont);
+                catRun.setFontSize(9);
+                catRun.setBold(true);
+                catRun.setColor(secondaryHex);
+                catRun.setText(sc.category());
 
-                XWPFTableCell leftCell = row.getCell(0);
-                setCellWidth(leftCell, 2700);
-                XWPFParagraph lp = leftCell.getParagraphs().get(0);
-                lp.setSpacingBefore(15);
-                lp.setSpacingAfter(25);
-                XWPFRun lr = lp.createRun();
-                lr.setFontFamily(bodyFont);
-                lr.setFontSize(9);
-                lr.setBold(true);
-                lr.setColor(secondaryHex);
-                lr.setText(sc.category());
+                XWPFRun tabRun = p.createRun();
+                tabRun.addTab();
 
-                XWPFTableCell rightCell = row.getCell(1);
-                setCellWidth(rightCell, 7956);
-                XWPFParagraph rp = rightCell.getParagraphs().get(0);
-                rp.setSpacingBefore(15);
-                rp.setSpacingAfter(25);
-                XWPFRun rr = rp.createRun();
-                rr.setFontFamily(bodyFont);
-                rr.setFontSize(9);
-                rr.setColor(textHex);
-                rr.setText(sc.items());
+                XWPFRun valRun = p.createRun();
+                valRun.setFontFamily(bodyFont);
+                valRun.setFontSize(9);
+                valRun.setColor(textHex);
+                valRun.setText(sc.items());
             }
             return;
         }
@@ -490,6 +484,14 @@ public class DocxResumeRenderer {
         bottom.setSz(BigInteger.valueOf(sizeEighthsPt));
         bottom.setSpace(BigInteger.valueOf(3));
         bottom.setColor(hexColor);
+    }
+
+    private void addLeftTabStop(XWPFParagraph p, int posTwips) {
+        CTPPr ppr = p.getCTP().getPPr() != null ? p.getCTP().getPPr() : p.getCTP().addNewPPr();
+        CTTabs tabs = ppr.isSetTabs() ? ppr.getTabs() : ppr.addNewTabs();
+        CTTabStop tab = tabs.addNewTab();
+        tab.setVal(STTabJc.LEFT);
+        tab.setPos(BigInteger.valueOf(posTwips));
     }
 
     private void addRightTabStop(XWPFParagraph p, int posTwips) {
