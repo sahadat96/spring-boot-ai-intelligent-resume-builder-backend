@@ -94,6 +94,8 @@ public class SecurityConfiguration {
                         "/api/v1/auth/**",
                         "/api/v1/resume-templates/**",
                         "/api/v1/cover-letter-templates/**",
+                        "/api/v1/billing/plans",
+                        "/api/v1/webhooks/stripe",
                         "/swagger-ui/**",
                         "/swagger-ui.html",
                         "/v3/api-docs/**",
