@@ -12,6 +12,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 public class RedisAnalysisQueue implements AnalysisJobQueue {
@@ -48,6 +50,16 @@ public class RedisAnalysisQueue implements AnalysisJobQueue {
             log.warn("Redis unavailable for analysis queue ({}). Falling back to async executor.", e.getMessage());
         }
 
-        CompletableFuture.runAsync(() -> processor.process(job), analysisExecutor);
+        Runnable runJob = () -> CompletableFuture.runAsync(() -> processor.process(job), analysisExecutor);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    runJob.run();
+                }
+            });
+        } else {
+            runJob.run();
+        }
     }
 }

@@ -169,4 +169,47 @@ public class AccountService implements AccountApi {
                     e.aiConsentAt != null))
         .orElse(new Profile(owner, "", "", "", "", "", "", null, false));
   }
+
+  @Override
+  @Transactional
+  public Profile updateProfile(
+      UUID owner,
+      String fullName,
+      String firstName,
+      String lastName,
+      String headline,
+      String about,
+      String country,
+      String visaStatus) {
+    AccountProfileEntity entity = profiles.findById(owner).orElseGet(AccountProfileEntity::new);
+    if (entity.userId == null) {
+      entity.userId = owner;
+    }
+
+    if (fullName != null || firstName != null || lastName != null) {
+      NameParts parts = resolveNameParts(
+          fullName != null ? fullName : entity.fullName,
+          firstName != null ? firstName : entity.firstName,
+          lastName != null ? lastName : entity.lastName);
+      if (!parts.fullName().isBlank()) entity.fullName = parts.fullName();
+      if (!parts.firstName().isBlank()) entity.firstName = parts.firstName();
+      if (!parts.lastName().isBlank()) entity.lastName = parts.lastName();
+    }
+    if (headline != null) entity.headline = truncate(headline.strip(), 150);
+    if (about != null) entity.about = truncate(about.strip(), 2000);
+    if (country != null) entity.country = truncate(country.strip(), 100);
+    if (visaStatus != null) entity.visaStatusEnc = truncate(visaStatus.strip(), 100);
+
+    AccountProfileEntity saved = profiles.save(entity);
+    return new Profile(
+        saved.userId,
+        saved.fullName,
+        saved.firstName,
+        saved.lastName,
+        saved.headline,
+        saved.about,
+        saved.country,
+        saved.visaStatusEnc,
+        saved.aiConsentAt != null);
+  }
 }

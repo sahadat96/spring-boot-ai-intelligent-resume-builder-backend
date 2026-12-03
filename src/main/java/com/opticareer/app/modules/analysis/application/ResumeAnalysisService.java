@@ -116,21 +116,12 @@ public class ResumeAnalysisService implements DataParticipant, AnalysisApi {
         );
     }
 
-    @Transactional
     public AnalysisView enqueueAnalysis(UUID ownerId, UUID fileId, String targetRole, String jobDescription) {
-        ResumeUploadEntity upload = uploadRepo.findByIdAndOwnerId(fileId, ownerId)
-            .orElseThrow(() -> DomainException.missing("Uploaded resume file"));
-
-        ResumeAnalysisEntity analysis = createQueuedEntity(
-            ownerId, upload.getId(), upload.getFileName(), upload.getFileSize(), upload.getMimeType(), targetRole, jobDescription
-        );
-        analysisRepo.save(analysis);
-
+        AnalysisView queued = enqueueRecordOnly(ownerId, fileId, targetRole, jobDescription);
         jobQueue.enqueue(new AnalysisJob(
-            analysis.getId(), ownerId, upload.getId(), targetRole, jobDescription
+            queued.id(), ownerId, fileId, targetRole, jobDescription
         ));
-
-        return toView(analysis);
+        return queued;
     }
 
     public AnalysisView analyzeUploadedSync(UUID ownerId, UUID fileId, String targetRole, String jobDescription) {

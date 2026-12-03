@@ -15,6 +15,18 @@ public interface AccountApi {
 
   Profile profile(UUID owner);
 
+  default Profile updateProfile(
+      UUID owner,
+      String fullName,
+      String firstName,
+      String lastName,
+      String headline,
+      String about,
+      String country,
+      String visaStatus) {
+    return profile(owner);
+  }
+
   record Profile(
       UUID userId,
       String fullName,
