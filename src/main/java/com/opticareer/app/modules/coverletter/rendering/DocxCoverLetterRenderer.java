@@ -65,7 +65,8 @@ public class DocxCoverLetterRenderer {
                     XWPFRun rr = rp.createRun();
                     rr.setFontFamily(bodyFont);
                     rr.setFontSize(Math.round(style.bodyFontSizePt()));
-                    rr.setColor(textHex);
+                    rr.setBold(true);
+                    rr.setColor(secondaryHex);
                     rr.setText(content.recipient());
                 }
                 for (int i = 0; i < companyLines.size(); i++) {

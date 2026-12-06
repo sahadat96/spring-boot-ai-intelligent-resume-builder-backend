@@ -58,7 +58,7 @@ public class PdfCoverLetterRenderer {
             boolean hasRecipientBlock = !content.recipient().isBlank() || !content.companyLines().isEmpty();
             if (hasRecipientBlock) {
                 if (!content.recipient().isBlank()) {
-                    canvas.drawWrapped(content.recipient(), canvas.bodyFont, style.bodyFontSizePt(), canvas.textColor);
+                    canvas.drawWrapped(content.recipient(), canvas.bodyBoldFont, style.bodyFontSizePt(), canvas.secondaryColor);
                 }
                 for (String companyLine : content.companyLines()) {
                     canvas.drawWrapped(companyLine, canvas.bodyFont, style.bodyFontSizePt(), canvas.textColor);
