@@ -102,7 +102,8 @@ public class GoogleTokenAdapter implements IdentityPorts.Google {
         name = lastName;
       }
     }
-    return new Verified(subject, email, name, firstName, lastName);
+    return new Verified(
+        subject, email, name, firstName, lastName, jwt.getIssuedAt(), jwt.getExpiresAt());
   }
 
   private static String normalizeClaim(String value) {

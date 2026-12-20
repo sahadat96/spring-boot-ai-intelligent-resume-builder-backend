@@ -17,7 +17,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -58,10 +57,10 @@ public class AuthController {
       @NotBlank @Size(min = 2, max = 150) String fullName,
 
       @Schema(description = "User email address", example = "candidate@example.com", requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 254)
-      @NotBlank @Email @Size(max = 254) String email,
+      @NotBlank @StrictEmail @Size(max = 254) String email,
 
-      @Schema(description = "Password meeting security criteria (min 12, max 72 characters)", example = "CorrectHorseBatteryStaple123!", requiredMode = Schema.RequiredMode.REQUIRED, minLength = 12, maxLength = 72)
-      @NotBlank @Size(min = 12, max = 72) String password) {}
+      @Schema(description = "Password meeting security criteria (min 12, max 72 characters; 3 of 4 classes or 20+ char passphrase)", example = "CorrectHorseBatteryStaple123!", requiredMode = Schema.RequiredMode.REQUIRED, minLength = 12, maxLength = 72)
+      @NotBlank @Size(min = 12, max = 72, message = "Password must be between 12 and 72 characters") String password) {}
 
   @Schema(name = "RegisterResponse", description = "Acknowledgment response returned when registration is accepted")
   public record RegisterResponse(
@@ -71,7 +70,7 @@ public class AuthController {
   @Schema(name = "VerifyOtpRequest", description = "Payload to verify a 6-digit OTP code")
   public record VerifyOtpRequest(
       @Schema(description = "User email address", example = "candidate@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
-      @NotBlank @Email @Size(max = 254) String email,
+      @NotBlank @StrictEmail @Size(max = 254) String email,
 
       @Schema(description = "6-digit numeric OTP code received via email", example = "482910", requiredMode = Schema.RequiredMode.REQUIRED)
       @NotBlank @Pattern(regexp = "^[0-9]{6}$", message = "OTP must be exactly 6 digits") String otp) {}
@@ -79,7 +78,7 @@ public class AuthController {
   @Schema(name = "EmailRequest", description = "Payload specifying user email for code dispatch")
   public record EmailRequest(
       @Schema(description = "User email address", example = "candidate@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
-      @NotBlank @Email @Size(max = 254) String email) {}
+      @NotBlank @StrictEmail @Size(max = 254) String email) {}
 
   @Schema(name = "VerifyResetOtpResponse", description = "Short-lived single-use token returned after verifying the password reset OTP")
   public record VerifyResetOtpResponse(
@@ -98,10 +97,10 @@ public class AuthController {
       String resetToken,
 
       @Schema(description = "New secure password meeting security policy", example = "NewStrongPassword456!", requiredMode = Schema.RequiredMode.REQUIRED, minLength = 12, maxLength = 72)
-      @NotBlank @Size(min = 12, max = 72) String password,
+      @NotBlank @Size(min = 12, max = 72, message = "Password must be between 12 and 72 characters") String password,
 
       @Schema(description = "Optional legacy field if resetting directly with 6-digit OTP without calling verify-reset-otp", hidden = true)
-      @Email @Size(max = 254) String email,
+      @StrictEmail @Size(max = 254) String email,
 
       @Schema(description = "Optional legacy 6-digit OTP if not using resetToken", hidden = true)
       @Pattern(regexp = "^[0-9]{6}$", message = "OTP must be exactly 6 digits") String otp) {}
@@ -109,7 +108,7 @@ public class AuthController {
   @Schema(name = "LoginRequest", description = "Credentials required to authenticate and obtain tokens")
   public record LoginRequest(
       @Schema(description = "Account email address", example = "candidate@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
-      @NotBlank @Email @Size(max = 254) String email,
+      @NotBlank @StrictEmail @Size(max = 254) String email,
 
       @Schema(description = "Account password", example = "CorrectHorseBatteryStaple123!", requiredMode = Schema.RequiredMode.REQUIRED)
       @NotBlank @Size(max = 72) String password,

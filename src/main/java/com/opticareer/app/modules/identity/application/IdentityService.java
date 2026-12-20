@@ -215,10 +215,11 @@ public class IdentityService implements IdentityApi, DataParticipant {
       throw DomainException.invalid("Provide a full name between 2 and 150 characters.");
     }
     String cleanName = fullName.strip();
-    PasswordPolicy.validate(password);
+    String normalized = EmailPolicy.normalizeAndValidate(email);
+    EmailPolicy.rejectDisposable(normalized);
+    PasswordPolicy.validate(password, normalized, cleanName);
     passwords.checkBreached(password);
     String hash = passwords.hash(password);
-    String normalized = email.toLowerCase(Locale.ROOT).strip();
 
     tx.executeWithoutResult(
         status -> {
@@ -238,7 +239,7 @@ public class IdentityService implements IdentityApi, DataParticipant {
   }
 
   public void verifyEmail(String email, String otpOrToken) {
-    String normalized = email != null ? email.toLowerCase(Locale.ROOT).strip() : null;
+    String normalized = email != null ? EmailPolicy.normalizeAndValidate(email) : null;
     if (normalized != null) {
       loginLimits.attempt("otp:" + normalized);
     }
@@ -252,7 +253,7 @@ public class IdentityService implements IdentityApi, DataParticipant {
   }
 
   public void resendVerification(String email) {
-    String normalized = email.toLowerCase(Locale.ROOT).strip();
+    String normalized = EmailPolicy.normalizeAndValidate(email);
     loginLimits.verification(normalized);
     tx.executeWithoutResult(
         status ->
@@ -270,7 +271,7 @@ public class IdentityService implements IdentityApi, DataParticipant {
   }
 
   public void forgotPassword(String email) {
-    String normalized = email.toLowerCase(Locale.ROOT).strip();
+    String normalized = EmailPolicy.normalizeAndValidate(email);
     loginLimits.verification("forgot:" + normalized);
     tx.executeWithoutResult(
         status ->
@@ -288,8 +289,8 @@ public class IdentityService implements IdentityApi, DataParticipant {
   }
 
   public void resetPassword(String email, String otpOrToken, String newPassword) {
-    String normalized = email != null ? email.toLowerCase(Locale.ROOT).strip() : null;
-    PasswordPolicy.validate(newPassword);
+    String normalized = email != null ? EmailPolicy.normalizeAndValidate(email) : null;
+    PasswordPolicy.validate(newPassword, normalized, null);
     passwords.checkBreached(newPassword);
     String hash = passwords.hash(newPassword);
 
@@ -304,7 +305,7 @@ public class IdentityService implements IdentityApi, DataParticipant {
   }
 
   public String verifyResetOtp(String email, String otp) {
-    String normalized = email.toLowerCase(Locale.ROOT).strip();
+    String normalized = EmailPolicy.normalizeAndValidate(email);
     loginLimits.attempt("reset-otp:" + normalized);
     String resetToken = opaque();
     String resetTokenHash = IdempotentCommand.hash(resetToken);
@@ -320,7 +321,7 @@ public class IdentityService implements IdentityApi, DataParticipant {
 
   public AuthResult login(
       String email, String password, String device, String ip, String agent) {
-    String normalized = email.toLowerCase(Locale.ROOT).strip();
+    String normalized = EmailPolicy.normalizeAndValidate(email);
     loginLimits.attempt(normalized);
     User found = repository.byEmail(normalized).orElse(null);
 
@@ -352,8 +353,8 @@ public class IdentityService implements IdentityApi, DataParticipant {
 
   public OAuthChallenge issueOAuthChallenge() {
     String nonce = opaque();
-    repository.recordOAuthChallenge(IdempotentCommand.hash(nonce), clock.instant().plusSeconds(300));
-    return new OAuthChallenge(nonce, 300);
+    repository.recordOAuthChallenge(IdempotentCommand.hash(nonce), clock.instant().plusSeconds(900));
+    return new OAuthChallenge(nonce, 900);
   }
 
   public AuthResult googleAuth(
@@ -362,12 +363,33 @@ public class IdentityService implements IdentityApi, DataParticipant {
       throw new DomainException(ErrorCode.PROVIDER_UNAVAILABLE, "Google Sign-In is unavailable.");
     }
     IdentityPorts.Google.Verified verified = google.verify(idToken, nonce);
-    String normalized = verified.email().toLowerCase(Locale.ROOT).strip();
+    String normalized = EmailPolicy.normalizeAndValidate(verified.email());
+    Instant now = clock.instant();
+    String tokenReplayHash = IdempotentCommand.hash("google-id-token:" + idToken);
+    Instant tokenExpiry = verified.expiresAt() != null ? verified.expiresAt() : now.plusSeconds(3600);
 
     return tx.execute(
         status -> {
           if (nonce != null && !nonce.isBlank()) {
-            repository.consumeOAuthChallenge(IdempotentCommand.hash(nonce), clock.instant());
+            String nonceHash = IdempotentCommand.hash(nonce);
+            if (!repository.tryConsumeOAuthChallenge(nonceHash, now)) {
+              boolean serverIssuedNonce = repository.hasOAuthChallenge(nonceHash);
+              boolean freshGoogleToken =
+                  verified.issuedAt() != null
+                      && !verified.issuedAt().isBefore(now.minusSeconds(600))
+                      && !verified.issuedAt().isAfter(now.plusSeconds(60));
+              if (!serverIssuedNonce || !freshGoogleToken) {
+                throw new DomainException(
+                    ErrorCode.INVALID_TOKEN, "Invalid or expired OAuth challenge.");
+              }
+              log.info(
+                  "Accepted fresh Google ID token with previously-issued OAuth challenge (SPA re-login).");
+            }
+          }
+          if (!repository.tryConsumeOAuthTokenReplay(tokenReplayHash, tokenExpiry, now)) {
+            throw new DomainException(
+                ErrorCode.INVALID_TOKEN,
+                "This Google sign-in token was already used. Please try again.");
           }
 
           UUID linkedUserId = repository.oauthUser("GOOGLE", verified.subject()).orElse(null);

@@ -315,13 +315,35 @@ public class JpaIdentityRepository implements IdentityRepository {
   @Override
   @Transactional
   public void consumeOAuthChallenge(String tokenHash, Instant now) {
-    var entity =
-        oauthChallenges
-            .lock(tokenHash)
-            .filter(c -> c.consumedAt == null && c.expiresAt.isAfter(now))
-            .orElseThrow(
-                () -> new DomainException(ErrorCode.INVALID_TOKEN, "Invalid or expired OAuth challenge."));
+    if (!tryConsumeOAuthChallenge(tokenHash, now)) {
+      throw new DomainException(ErrorCode.INVALID_TOKEN, "Invalid or expired OAuth challenge.");
+    }
+  }
+
+  @Override
+  @Transactional
+  public boolean tryConsumeOAuthChallenge(String tokenHash, Instant now) {
+    var opt = oauthChallenges.lock(tokenHash);
+    if (opt.isEmpty()) {
+      return false;
+    }
+    var entity = opt.get();
+    if (entity.consumedAt != null || !entity.expiresAt.isAfter(now)) {
+      return false;
+    }
     entity.consumedAt = now;
     oauthChallenges.saveAndFlush(entity);
+    return true;
+  }
+
+  @Override
+  public boolean hasOAuthChallenge(String tokenHash) {
+    return oauthChallenges.existsById(tokenHash);
+  }
+
+  @Override
+  @Transactional
+  public boolean tryConsumeOAuthTokenReplay(String tokenHash, Instant expiresAt, Instant now) {
+    return oauthChallenges.insertConsumedIfAbsent(tokenHash, expiresAt, now) == 1;
   }
 }

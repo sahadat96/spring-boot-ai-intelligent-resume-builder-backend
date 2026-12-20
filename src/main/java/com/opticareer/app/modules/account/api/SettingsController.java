@@ -47,7 +47,7 @@ public class SettingsController {
 
     public record UpdatePasswordRequest(
         @NotBlank String currentPassword,
-        @NotBlank @Size(min = 8, max = 72) String newPassword
+        @NotBlank @Size(min = 12, max = 72, message = "Password must be between 12 and 72 characters") String newPassword
     ) {}
 
     @Operation(summary = "Get all settings tabs (Profile, Account, Notifications, Billing, Security)")

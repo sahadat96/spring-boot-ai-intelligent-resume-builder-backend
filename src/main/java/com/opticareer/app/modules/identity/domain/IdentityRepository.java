@@ -61,4 +61,17 @@ public interface IdentityRepository {
   void recordOAuthChallenge(String tokenHash, Instant expiresAt);
 
   void consumeOAuthChallenge(String tokenHash, Instant now);
+
+  default boolean tryConsumeOAuthChallenge(String tokenHash, Instant now) {
+    consumeOAuthChallenge(tokenHash, now);
+    return true;
+  }
+
+  default boolean hasOAuthChallenge(String tokenHash) {
+    return false;
+  }
+
+  default boolean tryConsumeOAuthTokenReplay(String tokenHash, Instant expiresAt, Instant now) {
+    return true;
+  }
 }

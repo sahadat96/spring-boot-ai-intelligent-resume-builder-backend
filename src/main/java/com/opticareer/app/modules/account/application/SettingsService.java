@@ -6,7 +6,6 @@ import com.opticareer.app.modules.account.infrastructure.persistence.Notificatio
 import com.opticareer.app.modules.account.infrastructure.persistence.NotificationPreferencesJpaRepository;
 import com.opticareer.app.modules.dashboard.application.PlanInfoPort;
 import com.opticareer.app.modules.identity.IdentityApi;
-import com.opticareer.app.shared.error.DomainException;
 import com.opticareer.app.shared.id.UuidV7;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -122,13 +121,18 @@ public class SettingsService {
 
     @Transactional
     public void updatePassword(UUID ownerId, String currentPassword, String newPassword) {
-        if (newPassword == null || newPassword.length() < 8) {
-            throw DomainException.invalid("New password must be at least 8 characters.");
+        Profile profile = accountApi.profile(ownerId);
+        String email = "";
+        try {
+            email = identityApi.user(ownerId).email();
+        } catch (Exception ignored) {
         }
+        com.opticareer.app.modules.identity.domain.PasswordPolicy.validate(
+            newPassword, email, profile != null ? profile.fullName() : null);
         identityApi.reauthenticate(ownerId, currentPassword, null);
         if (jdbc != null) {
             jdbc.update(
-                "UPDATE identity.users SET password_hash = ?, updated_at = now() WHERE id = ?",
+                "UPDATE identity.credentials SET password_hash = ?, updated_at = now() WHERE user_id = ?",
                 passwordEncoder.encode(newPassword),
                 ownerId
             );
