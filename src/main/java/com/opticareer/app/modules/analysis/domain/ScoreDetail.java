@@ -16,6 +16,6 @@ public record ScoreDetail(
     }
 
     public static ScoreDetail partial(String rule, String description, int earned, int max) {
-        return new ScoreDetail(rule, description, earned, max, earned > 0);
+        return new ScoreDetail(rule, description, earned, max, max > 0 && earned * 2 >= max);
     }
 }

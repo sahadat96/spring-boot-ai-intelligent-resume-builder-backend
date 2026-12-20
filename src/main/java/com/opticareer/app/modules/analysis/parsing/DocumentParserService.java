@@ -432,13 +432,7 @@ public class DocumentParserService {
     }
 
     private ResumeSection detectSection(String line) {
-        if (line.length() > 60) return null;
-        for (var entry : SectionHeaderPatterns.patterns().entrySet()) {
-            if (entry.getKey().matcher(line).find()) {
-                return entry.getValue();
-            }
-        }
-        return null;
+        return SectionHeaderPatterns.match(line);
     }
 
     Map<ResumeSection, String> inferSections(String text) {
@@ -474,6 +468,10 @@ public class DocumentParserService {
         );
         var matcher = bulletPattern.matcher(text);
         while (matcher.find()) {
+            String fullLine = matcher.group(0).trim();
+            if (detectSection(fullLine) != null) {
+                continue;
+            }
             String bullet = matcher.group(1).trim();
             if (!bullet.isEmpty() && bullet.length() > 10) {
                 bullets.add(bullet);

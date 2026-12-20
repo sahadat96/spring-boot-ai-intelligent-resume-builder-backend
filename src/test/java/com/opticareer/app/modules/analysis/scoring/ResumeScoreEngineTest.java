@@ -89,4 +89,114 @@ class ResumeScoreEngineTest {
         assertThat(result.jdMatchScore()).isNull();
         assertThat(result.overallScore()).isCloseTo(expected, within(1));
     }
+
+    @Test
+    void analyze_setsPassedFalseWhenActionVerbsAndMeasurableResultsAreBelowHalfThreshold() {
+        List<String> weakBullets = Collections.nCopies(10, "daily tasks and general office duties without numbers");
+        Map<ResumeSection, String> sections = Map.of(
+            ResumeSection.EDUCATION, "Bachelor of Science in Computer Science, Example University, 2022",
+            ResumeSection.SKILLS, "Java, SQL, Git, Linux"
+        );
+        String text = "• Education\n" + sections.get(ResumeSection.EDUCATION)
+            + "\n• Skills\n" + sections.get(ResumeSection.SKILLS)
+            + "\n" + String.join("\n", weakBullets);
+
+        ParsedDocument doc = new ParsedDocument(text, sections, weakBullets, 1, false, "2.0.0", 10);
+        AnalysisResult result = engine.analyze(doc);
+
+        ScoreDetail actionVerbs = result.contentBreakdown().details().stream()
+            .filter(d -> "ACTION_VERBS".equals(d.rule()))
+            .findFirst()
+            .orElseThrow();
+        ScoreDetail measurableResults = result.contentBreakdown().details().stream()
+            .filter(d -> "MEASURABLE_RESULTS".equals(d.rule()))
+            .findFirst()
+            .orElseThrow();
+        ScoreDetail education = result.contentBreakdown().details().stream()
+            .filter(d -> "EDUCATION".equals(d.rule()))
+            .findFirst()
+            .orElseThrow();
+        ScoreDetail skillsFormat = result.formattingBreakdown().details().stream()
+            .filter(d -> "SKILLS_FORMAT".equals(d.rule()))
+            .findFirst()
+            .orElseThrow();
+
+        assertThat(actionVerbs.pointsEarned()).isEqualTo(2);
+        assertThat(actionVerbs.pointsMax()).isEqualTo(25);
+        assertThat(actionVerbs.passed()).isFalse();
+
+        assertThat(measurableResults.pointsEarned()).isEqualTo(3);
+        assertThat(measurableResults.pointsMax()).isEqualTo(25);
+        assertThat(measurableResults.passed()).isFalse();
+
+        assertThat(education.pointsEarned()).isEqualTo(10);
+        assertThat(education.passed()).isTrue();
+
+        assertThat(skillsFormat.pointsEarned()).isEqualTo(15);
+        assertThat(skillsFormat.passed()).isTrue();
+    }
+
+    @Test
+    void scoreDetailPartial_usesHalfThresholdForPassedFlag() {
+        assertThat(ScoreDetail.partial("R", "desc", 0, 10).passed()).isFalse();
+        assertThat(ScoreDetail.partial("R", "desc", 4, 10).passed()).isFalse();
+        assertThat(ScoreDetail.partial("R", "desc", 12, 25).passed()).isFalse();
+        assertThat(ScoreDetail.partial("R", "desc", 5, 10).passed()).isTrue();
+        assertThat(ScoreDetail.partial("R", "desc", 13, 25).passed()).isTrue();
+        assertThat(ScoreDetail.partial("R", "desc", 1, 0).passed()).isFalse();
+    }
+
+    @Test
+    void analyze_keepsAtsContentAndFormattingScoresInvariantWhenTargetRoleAndJdProvided() {
+        String text = """
+            John Doe
+            john@example.com | (555) 123-4567 | github.com/johndoe
+
+            SUMMARY
+            Software engineer building web services and APIs.
+
+            EXPERIENCE
+            Developer | Acme | Jan 2022 - Present
+            - Daily tasks for internal web portal maintenance
+            - Worked on database support and testing fixes
+
+            EDUCATION
+            Bachelor of Science in Computer Science | State U | 2021
+
+            SKILLS
+            Java, SQL, Git, Docker
+            """;
+        Map<ResumeSection, String> sections = new LinkedHashMap<>();
+        sections.put(ResumeSection.CONTACT, "John Doe\njohn@example.com | (555) 123-4567");
+        sections.put(ResumeSection.SUMMARY, "Software engineer building web services and APIs.");
+        sections.put(ResumeSection.EXPERIENCE, "Developer | Acme | Jan 2022 - Present");
+        sections.put(ResumeSection.EDUCATION, "Bachelor of Science in Computer Science | State U | 2021");
+        sections.put(ResumeSection.SKILLS, "Java, SQL, Git, Docker");
+        List<String> bullets = List.of(
+            "Daily tasks for internal web portal maintenance",
+            "Worked on database support and testing fixes"
+        );
+        ParsedDocument doc = new ParsedDocument(text, sections, bullets, 1, false, "2.0.0", 20);
+
+        AnalysisResult baseline = engine.analyze(doc);
+        AnalysisResult withJd = engine.analyze(
+            doc,
+            "Senior Cloud DevOps Engineer",
+            "AWS, Kubernetes, Terraform, Helm, ArgoCD, Prometheus, Grafana, CI/CD, Linux, Bash"
+        );
+
+        assertThat(withJd.atsScore()).isEqualTo(baseline.atsScore());
+        assertThat(withJd.contentScore()).isEqualTo(baseline.contentScore());
+        assertThat(withJd.formattingScore()).isEqualTo(baseline.formattingScore());
+        assertThat(withJd.atsBreakdown()).isEqualTo(baseline.atsBreakdown());
+        assertThat(withJd.contentBreakdown()).isEqualTo(baseline.contentBreakdown());
+        assertThat(withJd.formattingBreakdown()).isEqualTo(baseline.formattingBreakdown());
+        assertThat(withJd.jdMatchScore()).isNotNull();
+
+        int expectedWithJd = (int) Math.round(
+            (baseline.atsScore() * 0.35 + baseline.contentScore() * 0.35 + baseline.formattingScore() * 0.30) * 0.85
+                + withJd.jdMatchScore() * 0.15
+        );
+        assertThat(withJd.overallScore()).isEqualTo(expectedWithJd);
+    }
 }

@@ -5,8 +5,11 @@ import java.util.*;
 public final class DomainKeywordDictionary {
     private DomainKeywordDictionary() {}
 
-    public static final Map<String, Set<String>> DOMAIN_KEYWORDS = Map.ofEntries(
-        Map.entry("SOFTWARE_ENGINEERING", Set.of(
+    public static final Map<String, Set<String>> DOMAIN_KEYWORDS = createDomainKeywords();
+
+    private static Map<String, Set<String>> createDomainKeywords() {
+        Map<String, Set<String>> map = new LinkedHashMap<>();
+        map.put("SOFTWARE_ENGINEERING", Set.of(
             "java", "python", "javascript", "typescript", "go", "rust", "c++", "c#",
             "react", "angular", "vue", "next.js", "node.js", "spring", "spring boot",
             "django", "flask", "fastapi", "express", "nest.js",
@@ -18,8 +21,8 @@ public final class DomainKeywordDictionary {
             "html", "css", "tailwind", "webpack", "vite",
             "data structures", "algorithms", "oop", "design patterns", "system design",
             "api design", "devops", "observability", "prometheus", "grafana", "oauth2", "jwt"
-        )),
-        Map.entry("DATA_SCIENCE", Set.of(
+        ));
+        map.put("DATA_SCIENCE", Set.of(
             "python", "r", "sql", "machine learning", "deep learning", "llm", "rag",
             "tensorflow", "pytorch", "scikit-learn", "pandas", "numpy", "xgboost",
             "data visualization", "tableau", "power bi", "statistics", "probability",
@@ -28,22 +31,22 @@ public final class DomainKeywordDictionary {
             "data pipeline", "a/b testing", "hypothesis testing", "regression",
             "classification", "clustering", "neural networks", "feature engineering",
             "model deployment", "mlops", "vector database", "pgvector"
-        )),
-        Map.entry("CLOUD_DEVOPS", Set.of(
+        ));
+        map.put("CLOUD_DEVOPS", Set.of(
             "aws", "azure", "gcp", "docker", "kubernetes", "helm", "terraform",
             "ansible", "ci/cd", "github actions", "gitlab ci", "jenkins", "argocd",
             "linux", "bash", "networking", "dns", "tls", "load balancing", "nginx",
             "prometheus", "grafana", "datadog", "elk", "opentelemetry", "sre",
             "incident management", "high availability", "disaster recovery", "iam", "vpc"
-        )),
-        Map.entry("PRODUCT_DESIGN", Set.of(
+        ));
+        map.put("PRODUCT_DESIGN", Set.of(
             "product management", "product strategy", "roadmap", "user research",
             "ui/ux", "figma", "wireframing", "prototyping", "design system",
             "usability testing", "accessibility", "wcag", "user stories", "backlog",
             "agile", "scrum", "a/b testing", "product analytics", "mixpanel",
             "amplitude", "funnel optimization", "retention", "go-to-market"
-        )),
-        Map.entry("BUSINESS_MANAGEMENT", Set.of(
+        ));
+        map.put("BUSINESS_MANAGEMENT", Set.of(
             "project management", "stakeholder management", "strategic planning",
             "budgeting", "financial analysis", "roi", "kpi", "okr",
             "team leadership", "cross-functional", "agile", "scrum", "kanban",
@@ -51,8 +54,8 @@ public final class DomainKeywordDictionary {
             "lean", "six sigma", "pmp", "mba", "operations",
             "supply chain", "vendor management", "negotiation",
             "business development", "market analysis", "competitive analysis"
-        )),
-        Map.entry("MARKETING", Set.of(
+        ));
+        map.put("MARKETING", Set.of(
             "digital marketing", "seo", "sem", "ppc", "google ads", "meta ads",
             "social media", "content marketing", "email marketing",
             "brand management", "market research", "analytics",
@@ -60,24 +63,25 @@ public final class DomainKeywordDictionary {
             "conversion rate", "lead generation", "campaign management",
             "copywriting", "a/b testing", "roi", "kpi",
             "customer acquisition", "retention", "engagement", "growth marketing"
-        )),
-        Map.entry("HEALTHCARE", Set.of(
+        ));
+        map.put("HEALTHCARE", Set.of(
             "patient care", "clinical", "hipaa", "ehr", "emr", "epic",
             "medical records", "healthcare management", "nursing",
             "pharmacy", "diagnosis", "treatment", "rehabilitation",
             "mental health", "public health", "epidemiology",
             "fda", "clinical trials", "research", "cpr",
             "patient safety", "quality improvement", "compliance"
-        )),
-        Map.entry("FINANCE", Set.of(
+        ));
+        map.put("FINANCE", Set.of(
             "financial analysis", "accounting", "gaap", "ifrs",
             "budgeting", "forecasting", "audit", "tax", "compliance",
             "risk management", "portfolio management", "investment",
             "bloomberg", "excel", "financial modeling", "valuation",
             "cfa", "cpa", "series 7", "derivatives", "equity",
             "fixed income", "banking", "fintech", "aml", "kyc"
-        ))
-    );
+        ));
+        return Collections.unmodifiableMap(map);
+    }
 
     public static final Map<String, String> ALIAS_TO_CANONICAL = Map.ofEntries(
         Map.entry("reactjs", "react"),
@@ -240,7 +244,7 @@ public final class DomainKeywordDictionary {
     }
 
     public static Set<String> allKeywords() {
-        Set<String> all = new HashSet<>();
+        Set<String> all = new LinkedHashSet<>();
         DOMAIN_KEYWORDS.values().forEach(all::addAll);
         return Collections.unmodifiableSet(all);
     }

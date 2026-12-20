@@ -59,6 +59,91 @@ class DocumentParserServiceTest {
         assertThat(doc.hasSection(ResumeSection.SKILLS)).isTrue();
     }
 
+    @Test
+    void extractSections_detectsBulletedSymbolAndNumberedEducationAndSkillsHeaders() {
+        String text = """
+            Jane Doe
+            jane@example.com | (555) 123-4567
+
+            • Professional Summary
+            Backend engineer building reliable cloud services.
+
+            ▪ Work Experience
+            Software Engineer | Acme | Jan 2022 - Present
+            • Built Spring Boot APIs serving 20K users daily
+
+            • Education
+            Bachelor of Science in Computer Science, State University, 2021
+
+            · Skills
+            Java, Spring Boot, PostgreSQL, Docker, Kubernetes
+            """;
+
+        var sections = parser.extractSections(text);
+        var bullets = parser.extractBulletPoints(text);
+
+        assertThat(sections).containsKeys(
+            ResumeSection.CONTACT,
+            ResumeSection.SUMMARY,
+            ResumeSection.EXPERIENCE,
+            ResumeSection.EDUCATION,
+            ResumeSection.SKILLS
+        );
+        assertThat(sections.get(ResumeSection.EDUCATION)).contains("Bachelor of Science");
+        assertThat(sections.get(ResumeSection.SKILLS)).contains("Java, Spring Boot");
+        assertThat(bullets).containsExactly("Built Spring Boot APIs serving 20K users daily");
+    }
+
+    @Test
+    void extractSections_handlesHeaderPrefixesAndVariationsWithoutFalsePositives() {
+        String text = """
+            Jane Doe
+            jane@example.com
+
+            1. Academic Background:
+            Master of Science in Data Science, Tech University, 2023
+
+            2) Technical Skills:
+            • Skills in Python, SQL, and Docker for analytics pipelines
+
+            * Core Skills
+            Python, SQL, Tableau, Git
+            """;
+
+        var sections = parser.extractSections(text);
+
+        assertThat(sections.get(ResumeSection.EDUCATION)).contains("Master of Science in Data Science");
+        assertThat(sections.get(ResumeSection.SKILLS)).contains("Skills in Python, SQL", "Python, SQL, Tableau, Git");
+    }
+
+    @Test
+    void headerNormalization_stripsSupportedPrefixesAndTrailingColons() {
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("• Education"))
+            .isEqualTo(ResumeSection.EDUCATION);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("•Education"))
+            .isEqualTo(ResumeSection.EDUCATION);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("- Education:"))
+            .isEqualTo(ResumeSection.EDUCATION);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("* Academic Background"))
+            .isEqualTo(ResumeSection.EDUCATION);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("▪ Skills"))
+            .isEqualTo(ResumeSection.SKILLS);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("· Core Skills:"))
+            .isEqualTo(ResumeSection.SKILLS);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("1. Technical Skills"))
+            .isEqualTo(ResumeSection.SKILLS);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("2) Skills :"))
+            .isEqualTo(ResumeSection.SKILLS);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("• 1. Education"))
+            .isEqualTo(ResumeSection.EDUCATION);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("II. Skills"))
+            .isEqualTo(ResumeSection.SKILLS);
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("• Skills: Java, Python"))
+            .isNull();
+        assertThat(com.opticareer.app.modules.analysis.scoring.SectionHeaderPatterns.match("• B.S. in Computer Science"))
+            .isNull();
+    }
+
     private byte[] createSampleResumePdf() throws Exception {
         try (PDDocument pdf = new PDDocument(); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             PDPage page = new PDPage();
