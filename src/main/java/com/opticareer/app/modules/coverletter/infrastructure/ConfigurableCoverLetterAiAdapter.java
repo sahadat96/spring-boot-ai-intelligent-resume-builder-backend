@@ -3,6 +3,8 @@ package com.opticareer.app.modules.coverletter.infrastructure;
 import com.opticareer.app.modules.analysis.application.SubscriptionCheckerPort;
 import com.opticareer.app.modules.coverletter.application.CoverLetterAiAssistPort;
 import com.opticareer.app.modules.coverletter.domain.CoverLetterContent;
+import com.opticareer.app.modules.coverletter.domain.CoverLetterGeneratorEngine;
+import com.opticareer.app.modules.coverletter.domain.CoverLetterTextSanitizer;
 import com.opticareer.app.modules.resume.domain.ResumeContent;
 import com.opticareer.app.platform.config.AppProperties;
 import com.opticareer.app.platform.crypto.FieldCipher;
@@ -26,18 +28,37 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Provider-agnostic AI adapter for Cover Letter generation and rewriting using configured OpenAI or Gemini API
- * for active paid subscribers when AI_ENABLED=true and within daily token limits.
+ * Provider-agnostic AI adapter for high-signal, recruiter-ready Cover Letter generation & rewriting.
+ *
+ * <p>Prompts strictly require:
+ * <ul>
+ *   <li>250–350 words in 3–4 crisp paragraphs that fit cleanly on 1 US Letter page.</li>
+ *   <li>Employer referenced by concise {@code companyName} ONLY (never raw blurbs or {@code "The Company:"}).</li>
+ *   <li>2–3 concrete JD requirements mapped explicitly to verified resume roles, projects, tools, and metrics.</li>
+ *   <li>Zero fabricated claims, zero bullet characters, and zero verbatim JD/company-description pasting.</li>
+ * </ul>
+ * All AI outputs pass through {@link CoverLetterTextSanitizer#cleanProseBody} before returning.
  */
 @Component
 public class ConfigurableCoverLetterAiAdapter implements CoverLetterAiAssistPort {
 
     private static final Logger log = LoggerFactory.getLogger(ConfigurableCoverLetterAiAdapter.class);
-    private static final String PROMPT_VERSION = "v1";
-    private static final int RESERVED_TOKENS = 1600;
+    private static final String PROMPT_VERSION = "v2";
+    private static final int RESERVED_TOKENS = 2200;
+
+    private static final String SYSTEM_PROMPT = """
+        You are an executive career strategist and expert cover letter writer.
+        Write authentic, crisp, recruiter-ready cover letters tailored to the target role.
+        Every factual claim, employer, job title, project, tool, certification, degree, year count, and metric
+        MUST come strictly from the provided Verified Candidate Evidence (or original cover letter when rewriting).
+        NEVER fabricate or exaggerate experience.
+        NEVER paste raw job description sentences, company description blurbs, "The Company:" prefixes, markdown, or bullet symbols.
+        Output strict valid JSON only.
+        """;
 
     private final AppProperties.Ai aiConfig;
     private final SubscriptionCheckerPort subscriptionChecker;
+    private final CoverLetterGeneratorEngine generatorEngine;
     private final Json json;
     private final FieldCipher cipher;
     private final @Nullable JdbcTemplate jdbc;
@@ -47,11 +68,13 @@ public class ConfigurableCoverLetterAiAdapter implements CoverLetterAiAssistPort
     public ConfigurableCoverLetterAiAdapter(
             AppProperties properties,
             SubscriptionCheckerPort subscriptionChecker,
+            CoverLetterGeneratorEngine generatorEngine,
             Json json,
             FieldCipher cipher,
             @Nullable JdbcTemplate jdbc) {
         this.aiConfig = properties.ai();
         this.subscriptionChecker = subscriptionChecker;
+        this.generatorEngine = generatorEngine;
         this.json = json;
         this.cipher = cipher;
         this.jdbc = jdbc;
@@ -69,45 +92,75 @@ public class ConfigurableCoverLetterAiAdapter implements CoverLetterAiAssistPort
             ResumeContent optionalResume,
             String targetRole,
             String jobDescription,
-            String companyDetails,
+            String companyName,
+            String rawCompanyContext,
             String tone) {
         if (!canInvokeAi(ownerId)) {
             return Optional.empty();
         }
-        String resumeContext = optionalResume != null
-            ? truncate(json.write(optionalResume), 2800)
-            : "No resume uploaded.";
+        String cleanCompany = CoverLetterTextSanitizer.cleanCompanyName(
+            companyName,
+            !isBlank(rawCompanyContext) ? rawCompanyContext : (currentContent != null ? currentContent.companyDetails() : "")
+        );
+        String employerLabel = !cleanCompany.isBlank() ? cleanCompany : "your organization";
+        String cleanRole = CoverLetterTextSanitizer.cleanRoleTitle(targetRole, jobDescription, optionalResume);
+        String recipient = CoverLetterTextSanitizer.cleanRecipient(currentContent != null ? currentContent.recipient() : null);
+
+        List<String> jdKeywords = generatorEngine.extractKeywords(jobDescription, 12);
+        List<String> priorityReqs = generatorEngine.extractPriorityRequirements(jobDescription, cleanRole, rawCompanyContext, 4);
+        String resumeDigest = generatorEngine.buildStructuredResumeDigest(optionalResume, jdKeywords);
+        String backgroundHint = buildBackgroundCompanyHint(rawCompanyContext, cleanCompany);
+
         String prompt = """
-            Write a crisp, persuasive 3-paragraph ATS-friendly cover letter body tailored to the job description.
-            NEVER invent employers, degrees, metrics, or skills absent from the candidate resume/notes.
+            Draft a tailored, recruiter-ready cover letter body using the verified facts below.
+
+            HARD REQUIREMENTS:
+            1. Write strictly 3–4 crisp paragraphs totaling 250–350 words (must fit cleanly on 1 US Letter page).
+            2. Reference the employer ONLY as "%s". NEVER include prefixes like "The Company:" or quote/paraphrase the background blurb verbatim.
+            3. Open with a sharp, role-specific hook (avoid generic filler like "I am writing to apply" or "To Whom It May Concern").
+            4. Explicitly map 2–3 concrete JD requirements to specific verified roles, projects, tools, certifications, or metrics from the candidate evidence.
+            5. Write natural, flowing prose with strong active verbs and clean grammar:
+               - NO bullet symbols (•, ⦁, □, -, *), NO headers, NO markdown, NO duplicated phrases.
+               - Do NOT include header/contact details, date, recipient address block, salutation, or closing inside "coverBody".
+            6. Ground EVERY technical claim and metric strictly in Verified Candidate Evidence. If no resume is provided, stay honest and never invent employers, tools, years, or metrics.
+
             Tone: %s
             Candidate Name: %s
             Recipient: %s
-            Company Details: %s
             Target Role: %s
-            Job Description:
+            Company Name (use ONLY this name): %s
+            %s
+            Priority JD Requirements to Address:
             %s
 
-            Candidate Resume Context:
+            Job Description Excerpt (for context only — do NOT copy verbatim):
+            %s
+
+            Verified Candidate Evidence:
             %s
 
             Respond strictly with valid JSON:
             {
-              "salutation": "Dear Hiring Manager,",
-              "coverBody": "Paragraph 1\\n\\nParagraph 2\\n\\nParagraph 3",
+              "salutation": "Dear %s,",
+              "coverBody": "Paragraph 1\\n\\nParagraph 2\\n\\nParagraph 3\\n\\nParagraph 4",
               "closing": "Sincerely,",
-              "changeSummary": "..."
+              "changeSummary": "One short sentence summarizing the JD requirements mapped."
             }
             """.formatted(
+            employerLabel,
             safe(tone, "PROFESSIONAL"),
             safe(currentContent != null ? currentContent.fullName() : "", "Candidate"),
-            safe(currentContent != null ? currentContent.recipient() : "", "Hiring Manager"),
-            safe(companyDetails, ""),
-            safe(targetRole, ""),
-            truncate(safe(jobDescription, ""), 1800),
-            resumeContext
+            recipient,
+            safe(cleanRole, "the target role"),
+            employerLabel,
+            backgroundHint,
+            formatNumbered(priorityReqs),
+            truncate(safe(jobDescription, "Not provided."), 3200),
+            truncate(resumeDigest, 4500),
+            recipient
         );
-        return executeJsonCall(ownerId, referenceId, "COVER_LETTER_GENERATE", prompt, GeneratedLetterBody.class);
+
+        return executeAndSanitize(ownerId, referenceId, "COVER_LETTER_GENERATE", prompt, rawCompanyContext, cleanCompany, recipient);
     }
 
     @Override
@@ -118,45 +171,104 @@ public class ConfigurableCoverLetterAiAdapter implements CoverLetterAiAssistPort
             ResumeContent optionalResume,
             String targetRole,
             String jobDescription,
-            String companyDetails,
+            String companyName,
+            String rawCompanyContext,
             String tone) {
         if (!canInvokeAi(ownerId)) {
             return Optional.empty();
         }
-        String resumeContext = optionalResume != null
-            ? truncate(json.write(optionalResume), 2200)
-            : "None";
+        String fallbackCompanySource = !isBlank(rawCompanyContext)
+            ? rawCompanyContext
+            : (oldContent != null ? oldContent.companyDetails() : "");
+        String cleanCompany = CoverLetterTextSanitizer.cleanCompanyName(companyName, fallbackCompanySource);
+        String employerLabel = !cleanCompany.isBlank() ? cleanCompany : "your organization";
+        String cleanRole = CoverLetterTextSanitizer.cleanRoleTitle(targetRole, jobDescription, optionalResume);
+        String recipient = CoverLetterTextSanitizer.cleanRecipient(oldContent != null ? oldContent.recipient() : null);
+
+        List<String> jdKeywords = generatorEngine.extractKeywords(jobDescription, 12);
+        List<String> priorityReqs = generatorEngine.extractPriorityRequirements(jobDescription, cleanRole, fallbackCompanySource, 4);
+        String resumeDigest = generatorEngine.buildStructuredResumeDigest(optionalResume, jdKeywords);
+        String cleanedOldBody = CoverLetterTextSanitizer.cleanProseBody(
+            oldContent != null ? oldContent.coverBody() : "",
+            fallbackCompanySource,
+            cleanCompany
+        );
+        String backgroundHint = buildBackgroundCompanyHint(fallbackCompanySource, cleanCompany);
+
         String prompt = """
-            Rewrite and elevate this existing cover letter for clarity, executive tone, structure, and job-description alignment.
-            NEVER invent employers, degrees, metrics, or facts not present in the original letter or resume.
+            Rewrite and substantially elevate this existing cover letter into an executive, recruiter-ready letter.
+
+            HARD REQUIREMENTS:
+            1. Write strictly 3–4 crisp paragraphs totaling 250–350 words (must fit cleanly on 1 US Letter page).
+            2. Reference the employer ONLY as "%s". NEVER include "The Company:" prefixes or verbatim company descriptions.
+            3. Eliminate weak clichés ("please find attached", "I think I would be a good fit", "To Whom It May Concern"), bullet artifacts (•, ⦁, □), broken punctuation, and duplicated sentences.
+            4. Explicitly map 2–3 concrete JD requirements to verified facts from the Original Cover Letter and/or Verified Resume Evidence.
+            5. NEVER fabricate employers, degrees, certifications, tools, or metrics absent from the provided texts.
+            6. Do NOT include header/contact details, date, recipient address block, salutation, or closing inside "coverBody".
+
             Tone: %s
             Target Role: %s
-            Company Details: %s
-            Job Description:
+            Company Name (use ONLY this name): %s
+            %s
+            Priority JD Requirements to Address:
             %s
 
-            Original Cover Letter Body:
+            Job Description Excerpt (for context only — do NOT copy verbatim):
             %s
 
-            Optional Resume Context:
+            Original Cover Letter Body (cleaned of artifacts):
+            %s
+
+            Verified Resume Evidence (optional):
             %s
 
             Respond strictly with valid JSON:
             {
-              "salutation": "Dear Hiring Manager,",
-              "coverBody": "Paragraph 1\\n\\nParagraph 2\\n\\nParagraph 3",
+              "salutation": "Dear %s,",
+              "coverBody": "Paragraph 1\\n\\nParagraph 2\\n\\nParagraph 3\\n\\nParagraph 4",
               "closing": "Sincerely,",
-              "changeSummary": "..."
+              "changeSummary": "One short sentence summarizing the improvements made."
             }
             """.formatted(
+            employerLabel,
             safe(tone, "PROFESSIONAL"),
-            safe(targetRole, ""),
-            safe(companyDetails, oldContent != null ? oldContent.companyDetails() : ""),
-            truncate(safe(jobDescription, ""), 1800),
-            truncate(safe(oldContent != null ? oldContent.coverBody() : "", ""), 2400),
-            resumeContext
+            safe(cleanRole, "the target role"),
+            employerLabel,
+            backgroundHint,
+            formatNumbered(priorityReqs),
+            truncate(safe(jobDescription, "Not provided."), 3200),
+            truncate(safe(cleanedOldBody, "No existing body provided."), 3000),
+            truncate(resumeDigest, 3800),
+            recipient
         );
-        return executeJsonCall(ownerId, referenceId, "COVER_LETTER_IMPROVE", prompt, GeneratedLetterBody.class);
+
+        return executeAndSanitize(ownerId, referenceId, "COVER_LETTER_IMPROVE", prompt, fallbackCompanySource, cleanCompany, recipient);
+    }
+
+    private Optional<GeneratedLetterBody> executeAndSanitize(
+            UUID ownerId,
+            UUID referenceId,
+            String capability,
+            String prompt,
+            String rawCompanyContext,
+            String cleanCompany,
+            String recipient) {
+        Optional<GeneratedLetterBody> raw = executeJsonCall(ownerId, referenceId, capability, prompt, GeneratedLetterBody.class);
+        if (raw.isEmpty()) {
+            return Optional.empty();
+        }
+        GeneratedLetterBody parsed = raw.get();
+        String cleanedBody = CoverLetterTextSanitizer.cleanProseBody(parsed.coverBody(), rawCompanyContext, cleanCompany);
+        if (CoverLetterTextSanitizer.countWords(cleanedBody) < 120) {
+            // Too short/degenerate AI response — fall back cleanly to deterministic generator
+            return Optional.empty();
+        }
+        return Optional.of(new GeneratedLetterBody(
+            CoverLetterTextSanitizer.cleanSalutation(parsed.salutation(), recipient),
+            cleanedBody,
+            CoverLetterTextSanitizer.cleanClosing(parsed.closing()),
+            parsed.changeSummary() == null ? "" : CoverLetterTextSanitizer.stripBulletArtifacts(parsed.changeSummary())
+        ));
     }
 
     private boolean canInvokeAi(UUID ownerId) {
@@ -209,14 +321,14 @@ public class ConfigurableCoverLetterAiAdapter implements CoverLetterAiAssistPort
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", aiConfig.model());
         body.put("messages", List.of(
-            Map.of("role", "system", "content", "You are an ATS cover letter writing specialist. Never invent credentials or metrics. Output strict JSON only."),
+            Map.of("role", "system", "content", SYSTEM_PROMPT.strip()),
             Map.of("role", "user", "content", prompt)
         ));
         body.put("response_format", Map.of("type", "json_object"));
         if (isReasoningModel(aiConfig.model())) {
             body.put("max_completion_tokens", RESERVED_TOKENS);
         } else {
-            body.put("temperature", 0.3);
+            body.put("temperature", 0.45);
             body.put("max_tokens", RESERVED_TOKENS);
         }
 
@@ -244,11 +356,13 @@ public class ConfigurableCoverLetterAiAdapter implements CoverLetterAiAssistPort
         String base = aiConfig.url().replaceAll("/+$", "");
         String endpoint = base + "/models/" + aiConfig.model() + ":generateContent";
         Map<String, Object> body = Map.of(
-            "systemInstruction", Map.of("parts", List.of(Map.of(
-                "text", "You are an ATS cover letter writing specialist. Never invent credentials or metrics. Output strict JSON only."
-            ))),
+            "systemInstruction", Map.of("parts", List.of(Map.of("text", SYSTEM_PROMPT.strip()))),
             "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
-            "generationConfig", Map.of("temperature", 0.3, "maxOutputTokens", RESERVED_TOKENS, "responseMimeType", "application/json")
+            "generationConfig", Map.of(
+                "temperature", 0.45,
+                "maxOutputTokens", RESERVED_TOKENS,
+                "responseMimeType", "application/json"
+            )
         );
 
         HttpRequest request = HttpRequest.newBuilder()
@@ -310,6 +424,24 @@ public class ConfigurableCoverLetterAiAdapter implements CoverLetterAiAssistPort
         }
     }
 
+    private static String buildBackgroundCompanyHint(String rawCompanyContext, String cleanCompany) {
+        if (isBlank(rawCompanyContext)) return "";
+        String trimmed = rawCompanyContext.replaceAll("\\s+", " ").strip();
+        if (trimmed.equalsIgnoreCase(cleanCompany) || trimmed.length() < 25) return "";
+        return "Background Company Context (DO NOT quote or paste verbatim; use subtly to inform tone):\n"
+            + truncate(trimmed, 300) + "\n";
+    }
+
+    private static String formatNumbered(List<String> items) {
+        if (items == null || items.isEmpty()) return "1. Align candidate strengths directly with the target role.";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) sb.append('\n');
+            sb.append(i + 1).append(". ").append(items.get(i));
+        }
+        return sb.toString();
+    }
+
     private static String detectProvider(String url, String model) {
         String u = url == null ? "" : url.toLowerCase(Locale.ROOT);
         String m = model == null ? "" : model.toLowerCase(Locale.ROOT);
@@ -329,8 +461,12 @@ public class ConfigurableCoverLetterAiAdapter implements CoverLetterAiAssistPort
         return trimmed.trim();
     }
 
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+
     private static String safe(String v, String fallback) {
-        return v == null || v.isBlank() ? fallback : v.strip();
+        return isBlank(v) ? fallback : v.strip();
     }
 
     private static String truncate(String s, int max) {

@@ -7,7 +7,8 @@ import java.util.UUID;
 
 /**
  * Port for optional AI-assisted Cover Letter drafting and rewriting.
- * Implementations must never fabricate employers, degrees, or metrics absent from user data.
+ * Implementations must never fabricate employers, degrees, or metrics absent from user data
+ * and must pass ONLY clean {@code companyName} (never raw blurbs) as the employer label.
  */
 public interface CoverLetterAiAssistPort {
 
@@ -18,7 +19,8 @@ public interface CoverLetterAiAssistPort {
         ResumeContent optionalResume,
         String targetRole,
         String jobDescription,
-        String companyDetails,
+        String companyName,
+        String rawCompanyContext,
         String tone
     );
 
@@ -29,7 +31,8 @@ public interface CoverLetterAiAssistPort {
         ResumeContent optionalResume,
         String targetRole,
         String jobDescription,
-        String companyDetails,
+        String companyName,
+        String rawCompanyContext,
         String tone
     );
 

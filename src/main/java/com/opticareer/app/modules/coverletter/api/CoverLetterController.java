@@ -58,7 +58,9 @@ public class CoverLetterController {
         @Size(max = 150) String targetRole,
         @Size(max = 15000) String jobDescription,
         @Size(max = 500) String jobLink,
-        @Size(max = 500) String companyDetails,
+        @Size(max = 2000) String companyDetails,
+        @Size(max = 150) String companyName,
+        @Size(max = 300) String companyAddress,
         Boolean prefillFromAccount,
         CoverLetterContent content
     ) {}
@@ -70,6 +72,9 @@ public class CoverLetterController {
         @Size(max = 150) String targetRole,
         @Size(max = 15000) String targetJobDescription,
         @Size(max = 500) String targetJobUrl,
+        @Size(max = 2000) String companyDetails,
+        @Size(max = 150) String companyName,
+        @Size(max = 300) String companyAddress,
         CoverLetterContent content,
         Boolean createVersionSnapshot,
         @Size(max = 20) String versionReason
@@ -81,7 +86,9 @@ public class CoverLetterController {
         @Size(max = 150) String targetRole,
         @Size(max = 15000) String jobDescription,
         @Size(max = 500) String jobLink,
-        @Size(max = 500) String companyDetails,
+        @Size(max = 2000) String companyDetails,
+        @Size(max = 150) String companyName,
+        @Size(max = 300) String companyAddress,
         @Size(max = 150) String recipient,
         @Size(max = 30) String tone,
         UUID sourceResumeId,
@@ -104,7 +111,9 @@ public class CoverLetterController {
         @Size(max = 150) String targetRole,
         @Size(max = 15000) String jobDescription,
         @Size(max = 500) String jobLink,
-        @Size(max = 500) String companyDetails,
+        @Size(max = 2000) String companyDetails,
+        @Size(max = 150) String companyName,
+        @Size(max = 300) String companyAddress,
         @Size(max = 30) String tone,
         UUID oldLetterFileId,
         @Size(max = 30000) String oldLetterText,
@@ -117,6 +126,8 @@ public class CoverLetterController {
         CoverLetterContent content,
         @Size(max = 150) String targetRole,
         @Size(max = 15000) String jobDescription,
+        @Size(max = 150) String companyName,
+        @Size(max = 2000) String companyDetails,
         @Size(max = 30) String tone,
         UUID sourceResumeId
     ) {}
@@ -150,26 +161,31 @@ public class CoverLetterController {
         return service.getCoverLetter(ownerId(auth), id);
     }
 
-    @Operation(summary = "Create a new blank or prefilled cover letter draft from scratch")
+    @Operation(summary = "Create a new blank or prefilled cover letter draft from scratch (max 10 saved per user)")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Cover letter created."),
+        @ApiResponse(responseCode = "409", description = "Maximum of 10 saved cover letters reached.")
+    })
     @PostMapping
     public ResponseEntity<CoverLetterDetailView> createCoverLetter(
             @Valid @RequestBody(required = false) CreateCoverLetterRequest req,
             JwtAuthenticationToken auth) {
         CreateCoverLetterRequest safe = req != null
             ? req
-            : new CreateCoverLetterRequest(null, null, null, null, null, null, true, null);
+            : new CreateCoverLetterRequest(null, null, null, null, null, null, null, null, true, null);
         CoverLetterDetailView created = service.createCoverLetter(
             ownerId(auth),
             new CreateCoverLetterCommand(
                 safe.title(), safe.templateCode(), safe.targetRole(),
                 safe.jobDescription(), safe.jobLink(), safe.companyDetails(),
-                safe.prefillFromAccount(), safe.content()
+                safe.prefillFromAccount(), safe.content(),
+                safe.companyName(), safe.companyAddress()
             )
         );
         return ResponseEntity.created(URI.create("/api/v1/cover-letters/" + created.id())).body(created);
     }
 
-    @Operation(summary = "Save edits across any input field in the Cover Letter Live Preview editor")
+    @Operation(summary = "Save edits across any input field in the Cover Letter Live Preview editor (allowed at 10/10)")
     @PutMapping("/{id}")
     public CoverLetterDetailView updateCoverLetter(
             @PathVariable UUID id,
@@ -181,7 +197,8 @@ public class CoverLetterController {
             new UpdateCoverLetterCommand(
                 req.title(), req.templateCode(), req.status(),
                 req.targetRole(), req.targetJobDescription(), req.targetJobUrl(),
-                req.content(), req.createVersionSnapshot(), req.versionReason()
+                req.content(), req.createVersionSnapshot(), req.versionReason(),
+                req.companyName(), req.companyAddress(), req.companyDetails()
             )
         );
     }
@@ -195,7 +212,11 @@ public class CoverLetterController {
 
     @Operation(
         summary = "Create new cover letter from optional uploaded resume + job description (multipart)",
-        description = "Powers the 'Create new letter' tab in Figma: accepts optional resume file (PDF/DOCX/TXT) or sourceResumeId, jobDescription, jobLink, companyDetails, and templateCode.")
+        description = "Powers the 'Create new letter' tab in Figma: accepts optional resume file (PDF/DOCX/TXT) or sourceResumeId, jobDescription, jobLink, companyName, companyAddress, companyDetails, and templateCode. Max 10 saved cover letters per user.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Cover letter generated."),
+        @ApiResponse(responseCode = "409", description = "Maximum of 10 saved cover letters reached.")
+    })
     @PostMapping(value = "/generate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<GenerateCoverLetterView> generateMultipart(
             @RequestPart(value = "resume", required = false) MultipartFile resumeFile,
@@ -205,6 +226,8 @@ public class CoverLetterController {
             @RequestParam(value = "targetRole", required = false) String targetRole,
             @RequestParam(value = "jobLink", required = false) String jobLink,
             @RequestParam(value = "companyDetails", required = false) String companyDetails,
+            @RequestParam(value = "companyName", required = false) String companyName,
+            @RequestParam(value = "companyAddress", required = false) String companyAddress,
             @RequestParam(value = "recipient", required = false) String recipient,
             @RequestParam(value = "templateCode", required = false) String templateCode,
             @RequestParam(value = "tone", required = false) String tone,
@@ -214,7 +237,8 @@ public class CoverLetterController {
         GenerateCoverLetterView view = service.generateFromScratchOrResume(
             ownerId(auth),
             new GenerateCoverLetterCommand(
-                title, templateCode, targetRole, jobDescription, jobLink, companyDetails, recipient, tone,
+                title, templateCode, targetRole, jobDescription, jobLink,
+                companyDetails, companyName, companyAddress, recipient, tone,
                 sourceResumeId, resumeFileId,
                 bytes,
                 resumeFile != null ? resumeFile.getContentType() : null,
@@ -224,7 +248,11 @@ public class CoverLetterController {
         return ResponseEntity.created(URI.create("/api/v1/cover-letters/" + view.coverLetter().id())).body(view);
     }
 
-    @Operation(summary = "Create new cover letter from existing resumeId/fileId + job description (JSON)")
+    @Operation(summary = "Create new cover letter from existing resumeId/fileId + job description (JSON, max 10 saved per user)")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Cover letter generated."),
+        @ApiResponse(responseCode = "409", description = "Maximum of 10 saved cover letters reached.")
+    })
     @PostMapping(value = "/generate/json", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<GenerateCoverLetterView> generateJson(
             @Valid @RequestBody GenerateCoverLetterJsonRequest req,
@@ -233,7 +261,7 @@ public class CoverLetterController {
             ownerId(auth),
             new GenerateCoverLetterCommand(
                 req.title(), req.templateCode(), req.targetRole(), req.jobDescription(), req.jobLink(),
-                req.companyDetails(), req.recipient(), req.tone(),
+                req.companyDetails(), req.companyName(), req.companyAddress(), req.recipient(), req.tone(),
                 req.sourceResumeId(), req.resumeFileId(), null, null, null
             )
         );
@@ -242,7 +270,11 @@ public class CoverLetterController {
 
     @Operation(
         summary = "Import an existing cover letter file (PDF/DOCX/TXT) into editable structured fields",
-        description = "Parses an uploaded old cover letter into structured fields without rewriting.")
+        description = "Parses an uploaded old cover letter into structured fields without rewriting. Max 10 saved cover letters per user.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Cover letter imported."),
+        @ApiResponse(responseCode = "409", description = "Maximum of 10 saved cover letters reached.")
+    })
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<CoverLetterDetailView> importMultipart(
             @RequestPart("file") MultipartFile file,
@@ -281,7 +313,11 @@ public class CoverLetterController {
 
     @Operation(
         summary = "Improve an old cover letter (multipart upload + target job description)",
-        description = "Powers the 'Improve old letter' tab in Figma: parses uploaded old cover letter (PDF/DOCX/TXT), optionally enriches with resume, computes scoreBefore/scoreAfter, and rewrites tone, structure & relevance.")
+        description = "Powers the 'Improve old letter' tab in Figma: parses uploaded old cover letter (PDF/DOCX/TXT), optionally enriches with resume, computes scoreBefore/scoreAfter, and rewrites tone, structure & relevance. Max 10 saved cover letters per user.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Improved cover letter created."),
+        @ApiResponse(responseCode = "409", description = "Maximum of 10 saved cover letters reached.")
+    })
     @PostMapping(value = "/improve", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ImproveCoverLetterView> improveMultipart(
             @RequestPart(value = "file", required = false) MultipartFile oldLetterFile,
@@ -294,6 +330,8 @@ public class CoverLetterController {
             @RequestParam(value = "targetRole", required = false) String targetRole,
             @RequestParam(value = "jobLink", required = false) String jobLink,
             @RequestParam(value = "companyDetails", required = false) String companyDetails,
+            @RequestParam(value = "companyName", required = false) String companyName,
+            @RequestParam(value = "companyAddress", required = false) String companyAddress,
             @RequestParam(value = "templateCode", required = false) String templateCode,
             @RequestParam(value = "tone", required = false) String tone,
             @RequestParam(value = "title", required = false) String title,
@@ -303,7 +341,8 @@ public class CoverLetterController {
         ImproveCoverLetterView view = service.improveOldLetter(
             ownerId(auth),
             new ImproveCoverLetterCommand(
-                title, templateCode, targetRole, jobDescription, jobLink, companyDetails, tone,
+                title, templateCode, targetRole, jobDescription, jobLink,
+                companyDetails, companyName, companyAddress, tone,
                 oldLetterFileId, oldBytes,
                 oldLetterFile != null ? oldLetterFile.getContentType() : null,
                 oldLetterFile != null ? oldLetterFile.getOriginalFilename() : null,
@@ -316,7 +355,11 @@ public class CoverLetterController {
         return ResponseEntity.created(URI.create("/api/v1/cover-letters/" + view.coverLetter().id())).body(view);
     }
 
-    @Operation(summary = "Improve an old cover letter from fileId or raw text (JSON)")
+    @Operation(summary = "Improve an old cover letter from fileId or raw text (JSON, max 10 saved per user)")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Improved cover letter created."),
+        @ApiResponse(responseCode = "409", description = "Maximum of 10 saved cover letters reached.")
+    })
     @PostMapping(value = "/improve/json", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ImproveCoverLetterView> improveJson(
             @Valid @RequestBody ImproveCoverLetterJsonRequest req,
@@ -325,7 +368,7 @@ public class CoverLetterController {
             ownerId(auth),
             new ImproveCoverLetterCommand(
                 req.title(), req.templateCode(), req.targetRole(), req.jobDescription(), req.jobLink(),
-                req.companyDetails(), req.tone(),
+                req.companyDetails(), req.companyName(), req.companyAddress(), req.tone(),
                 req.oldLetterFileId(), null, null, null, req.oldLetterText(),
                 req.sourceResumeId(), req.resumeFileId(), null, null, null
             )
@@ -341,7 +384,8 @@ public class CoverLetterController {
         return service.generateBodyAssist(
             ownerId(auth),
             new GenerateBodyCommand(
-                req.coverLetterId(), req.content(), req.targetRole(), req.jobDescription(), req.tone(), req.sourceResumeId()
+                req.coverLetterId(), req.content(), req.targetRole(), req.jobDescription(),
+                req.companyName(), req.companyDetails(), req.tone(), req.sourceResumeId()
             )
         );
     }

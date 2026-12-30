@@ -1,5 +1,6 @@
 package com.opticareer.app.modules.coverletter.domain;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.Locale;
  * Authoritative structured Cover Letter payload stored in JSONB, edited in the Live Preview editor,
  * scored for ATS & relevance, and rendered cleanly into PDF and DOCX.
  */
+@Schema(name = "CoverLetterContent", description = "Structured Cover Letter content payload supporting explicit companyName and companyAddress alongside legacy companyDetails.")
 public record CoverLetterContent(
     String fullName,
     String email,
@@ -22,10 +24,33 @@ public record CoverLetterContent(
     String companyDetails,
     String salutation,
     String coverBody,
-    String closing
+    String closing,
+    @Schema(description = "Clean employer/company name without description blurbs (e.g. 'Faraday Future')", example = "Faraday Future")
+    String companyName,
+    @Schema(description = "Clean street address or city/state line(s) for the recipient block", example = "18455 S. Figueroa St, Gardena, CA 90248")
+    String companyAddress
 ) {
     private static final DateTimeFormatter DISPLAY_DATE =
         DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH);
+
+    /**
+     * Backwards-compatible 11-argument constructor for legacy callers; companyName/companyAddress
+     * are derived cleanly when {@link #normalized()} runs.
+     */
+    public CoverLetterContent(
+            String fullName,
+            String email,
+            String phone,
+            String location,
+            String linkedinUrl,
+            String date,
+            String recipient,
+            String companyDetails,
+            String salutation,
+            String coverBody,
+            String closing) {
+        this(fullName, email, phone, location, linkedinUrl, date, recipient, companyDetails, salutation, coverBody, closing, "", "");
+    }
 
     public static CoverLetterContent empty() {
         return new CoverLetterContent(
@@ -35,7 +60,9 @@ public record CoverLetterContent(
             "",
             "Dear Hiring Manager,",
             "",
-            "Sincerely,"
+            "Sincerely,",
+            "",
+            ""
         );
     }
 
@@ -49,20 +76,14 @@ public record CoverLetterContent(
         if (cleanDate.isBlank()) {
             cleanDate = LocalDate.now().format(DISPLAY_DATE);
         }
-        String cleanRecipient = clean(recipient);
-        if (cleanRecipient.isBlank()) {
-            cleanRecipient = "Hiring Manager";
-        }
-        String cleanCompany = clean(companyDetails);
-        String cleanSalutation = clean(salutation);
-        if (cleanSalutation.isBlank()) {
-            cleanSalutation = "Dear " + cleanRecipient + ",";
-        }
+        String cleanRecipient = CoverLetterTextSanitizer.cleanRecipient(recipient);
+        String resolvedCompanyName = CoverLetterTextSanitizer.cleanCompanyName(companyName, companyDetails);
+        String resolvedCompanyAddress = CoverLetterTextSanitizer.cleanCompanyAddress(companyAddress, companyDetails, resolvedCompanyName);
+        String resolvedCompanyDetails = CoverLetterTextSanitizer.cleanCompanyDetails(resolvedCompanyName, resolvedCompanyAddress, companyDetails);
+        String cleanSalutation = CoverLetterTextSanitizer.cleanSalutation(salutation, cleanRecipient);
         String cleanBody = coverBody == null ? "" : coverBody.replace("\r\n", "\n").strip();
-        String cleanClosing = clean(closing);
-        if (cleanClosing.isBlank()) {
-            cleanClosing = "Sincerely,";
-        }
+        String cleanClosing = CoverLetterTextSanitizer.cleanClosing(closing);
+
         return new CoverLetterContent(
             cleanName,
             cleanEmail,
@@ -71,11 +92,29 @@ public record CoverLetterContent(
             cleanLinkedin,
             cleanDate,
             cleanRecipient,
-            cleanCompany,
+            resolvedCompanyDetails,
             cleanSalutation,
             cleanBody,
-            cleanClosing
+            cleanClosing,
+            resolvedCompanyName,
+            resolvedCompanyAddress
         );
+    }
+
+    public CoverLetterContent withCompany(String nextCompanyName, String nextCompanyAddress, String nextCompanyDetails) {
+        return new CoverLetterContent(
+            fullName, email, phone, location, linkedinUrl, date, recipient,
+            nextCompanyDetails, salutation, coverBody, closing,
+            nextCompanyName, nextCompanyAddress
+        ).normalized();
+    }
+
+    public CoverLetterContent withLetterText(String nextSalutation, String nextBody, String nextClosing) {
+        return new CoverLetterContent(
+            fullName, email, phone, location, linkedinUrl, date, recipient,
+            companyDetails, nextSalutation, nextBody, nextClosing,
+            companyName, companyAddress
+        ).normalized();
     }
 
     public List<String> bodyParagraphs() {
@@ -88,31 +127,32 @@ public record CoverLetterContent(
             .toList();
     }
 
+    /**
+     * Returns clean lines for the recipient address block: {@code companyName} followed by
+     * {@code companyAddress} line(s). Never returns raw multi-sentence descriptions or
+     * {@code "The Company: ..."} prefixes.
+     */
     public List<String> companyLines() {
-        if (companyDetails == null || companyDetails.isBlank()) {
-            return List.of();
+        String safeName = CoverLetterTextSanitizer.cleanCompanyName(companyName, companyDetails);
+        String safeAddress = CoverLetterTextSanitizer.cleanCompanyAddress(companyAddress, companyDetails, safeName);
+
+        List<String> lines = new ArrayList<>();
+        if (!safeName.isBlank()) {
+            lines.add(safeName);
         }
-        // Supports "ABC Technologies, Los Angeles, CA" or "CloudCore · Series C · Austin, TX" or newline-separated
-        if (companyDetails.contains("\n")) {
-            return Arrays.stream(companyDetails.split("\\R"))
-                .map(String::strip)
-                .filter(s -> !s.isBlank())
-                .toList();
+        if (!safeAddress.isBlank()) {
+            for (String addrLine : safeAddress.split("\\R")) {
+                String trimmed = addrLine.strip();
+                if (!trimmed.isBlank() && !trimmed.equalsIgnoreCase(safeName)) {
+                    lines.add(trimmed);
+                }
+            }
         }
-        if (companyDetails.contains("·")) {
-            return Arrays.stream(companyDetails.split("·"))
-                .map(String::strip)
-                .filter(s -> !s.isBlank())
-                .toList();
-        }
-        int commaIdx = companyDetails.indexOf(',');
-        if (commaIdx > 0 && commaIdx < companyDetails.length() - 1) {
-            List<String> lines = new ArrayList<>();
-            lines.add(companyDetails.substring(0, commaIdx).strip());
-            lines.add(companyDetails.substring(commaIdx + 1).strip());
-            return lines;
-        }
-        return List.of(companyDetails.strip());
+        return lines;
+    }
+
+    public String resolvedCompanyName() {
+        return CoverLetterTextSanitizer.cleanCompanyName(companyName, companyDetails);
     }
 
     public List<String> contactTokens() {

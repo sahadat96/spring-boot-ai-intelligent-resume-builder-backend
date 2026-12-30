@@ -8,4 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface CoverLetterJpaRepository extends JpaRepository<CoverLetterEntity, UUID> {
     List<CoverLetterEntity> findByUserIdAndDeletedAtIsNullOrderByUpdatedAtDesc(UUID userId);
     Optional<CoverLetterEntity> findByIdAndUserIdAndDeletedAtIsNull(UUID id, UUID userId);
+    long countByUserIdAndDeletedAtIsNull(UUID userId);
 }

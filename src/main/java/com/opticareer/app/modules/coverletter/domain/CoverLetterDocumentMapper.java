@@ -153,6 +153,12 @@ public class CoverLetterDocumentMapper {
             bodyBuilder.append(currentPara.toString().strip());
         }
 
+        String rawCompanyBlock = String.join("\n", companyLines);
+        String resolvedCompanyName = CoverLetterTextSanitizer.cleanCompanyName("", rawCompanyBlock);
+        String resolvedCompanyAddress = CoverLetterTextSanitizer.cleanCompanyAddress("", rawCompanyBlock, resolvedCompanyName);
+        String resolvedCompanyDetails = CoverLetterTextSanitizer.cleanCompanyDetails(resolvedCompanyName, resolvedCompanyAddress, rawCompanyBlock);
+        String cleanedBody = CoverLetterTextSanitizer.cleanProseBody(bodyBuilder.toString(), rawCompanyBlock, resolvedCompanyName);
+
         return new CoverLetterContent(
             fullName,
             email,
@@ -161,10 +167,12 @@ public class CoverLetterDocumentMapper {
             linkedin,
             date,
             recipient,
-            String.join(", ", companyLines),
+            resolvedCompanyDetails,
             salutation,
-            bodyBuilder.toString(),
-            closing
+            cleanedBody,
+            closing,
+            resolvedCompanyName,
+            resolvedCompanyAddress
         ).normalized();
     }
 

@@ -12,6 +12,7 @@ import com.opticareer.app.modules.coverletter.domain.CoverLetterGeneratorEngine.
 import com.opticareer.app.modules.coverletter.domain.CoverLetterGeneratorEngine.ImproveOutcome;
 import com.opticareer.app.modules.coverletter.domain.CoverLetterTemplateCatalog;
 import com.opticareer.app.modules.coverletter.domain.CoverLetterTemplateCatalog.CoverLetterTemplateDefinition;
+import com.opticareer.app.modules.coverletter.domain.CoverLetterTextSanitizer;
 import com.opticareer.app.modules.coverletter.infrastructure.persistence.*;
 import com.opticareer.app.modules.coverletter.rendering.DocxCoverLetterRenderer;
 import com.opticareer.app.modules.coverletter.rendering.PdfCoverLetterRenderer;
@@ -39,6 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class CoverLetterService implements DataParticipant {
+
+    public static final int MAX_COVER_LETTERS_PER_USER = 10;
+    public static final String MAX_COVER_LETTERS_MESSAGE =
+        "Maximum of 10 saved cover letters reached. Delete an older cover letter to create a new one.";
 
     private static final String MIME_PDF = "application/pdf";
     private static final String MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -160,25 +165,24 @@ public class CoverLetterService implements DataParticipant {
 
     @Transactional
     public CoverLetterDetailView createCoverLetter(UUID ownerId, CreateCoverLetterCommand cmd) {
+        enforceCoverLetterLimit(ownerId);
         CoverLetterTemplateDefinition tpl = requireValidTemplate(cmd.templateCode());
         CoverLetterContent content = cmd.content() != null ? cmd.content().normalized() : CoverLetterContent.empty();
         if (Boolean.TRUE.equals(cmd.prefillFromAccount())) {
             content = prefillFromAccount(ownerId, content);
         }
-        if (cmd.companyDetails() != null && !cmd.companyDetails().isBlank() && content.companyDetails().isBlank()) {
-            content = new CoverLetterContent(
-                content.fullName(), content.email(), content.phone(), content.location(), content.linkedinUrl(),
-                content.date(), content.recipient(), cmd.companyDetails().strip(),
-                content.salutation(), content.coverBody(), content.closing()
-            ).normalized();
-        }
+        String mergedName = !isBlank(cmd.companyName()) ? cmd.companyName() : content.companyName();
+        String mergedAddress = !isBlank(cmd.companyAddress()) ? cmd.companyAddress() : content.companyAddress();
+        String mergedDetails = !isBlank(cmd.companyDetails()) ? cmd.companyDetails() : content.companyDetails();
+        content = content.withCompany(mergedName, mergedAddress, mergedDetails);
 
         CoverLetterScoreResult score = generatorEngine.scoreCoverLetter(content, cmd.targetRole(), cmd.jobDescription());
         UUID id = UuidV7.next();
         UUID v1Id = UuidV7.next();
-        String finalTitle = !isBlank(cmd.title())
-            ? cmd.title().strip()
-            : deriveTitle(content, cmd.targetRole(), "Untitled Cover Letter");
+        String cleanRole = CoverLetterTextSanitizer.cleanRoleTitle(cmd.targetRole(), cmd.jobDescription(), null);
+        String finalTitle = CoverLetterTextSanitizer.sanitizeProvidedTitle(
+            cmd.title(), cleanRole, content.resolvedCompanyName(), "Untitled Cover Letter"
+        );
 
         CoverLetterEntity entity = new CoverLetterEntity();
         entity.setId(id);
@@ -208,9 +212,6 @@ public class CoverLetterService implements DataParticipant {
         if (cmd.templateCode() != null && !cmd.templateCode().isBlank()) {
             entity.setTemplateCode(requireValidTemplate(cmd.templateCode()).code());
         }
-        if (cmd.title() != null && !cmd.title().isBlank()) {
-            entity.setTitle(truncate(cmd.title().strip(), 150));
-        }
         if (cmd.status() != null && !cmd.status().isBlank()) {
             String normalizedStatus = cmd.status().strip().toUpperCase(Locale.ROOT);
             if (!Set.of("DRAFT", "READY", "ARCHIVED").contains(normalizedStatus)) {
@@ -232,6 +233,18 @@ public class CoverLetterService implements DataParticipant {
             ? entity.getCurrentContent().normalized()
             : CoverLetterContent.empty();
         CoverLetterContent newContent = cmd.content() != null ? cmd.content().normalized() : oldContent;
+        if (cmd.companyName() != null || cmd.companyAddress() != null || cmd.companyDetails() != null) {
+            String nextName = cmd.companyName() != null ? cmd.companyName() : newContent.companyName();
+            String nextAddr = cmd.companyAddress() != null ? cmd.companyAddress() : newContent.companyAddress();
+            String nextDetails = cmd.companyDetails() != null ? cmd.companyDetails() : newContent.companyDetails();
+            newContent = newContent.withCompany(nextName, nextAddr, nextDetails);
+        }
+        if (cmd.title() != null && !cmd.title().isBlank()) {
+            String safeTitle = CoverLetterTextSanitizer.sanitizeProvidedTitle(
+                cmd.title(), entity.getTargetRole(), newContent.resolvedCompanyName(), entity.getTitle()
+            );
+            entity.setTitle(truncate(safeTitle, 150));
+        }
         boolean contentChanged = !Objects.equals(oldContent, newContent);
 
         int latestNum = versionRepo.findTopByCoverLetterIdOrderByNumberDesc(id)
@@ -269,6 +282,7 @@ public class CoverLetterService implements DataParticipant {
 
     @Transactional
     public GenerateCoverLetterView generateFromScratchOrResume(UUID ownerId, GenerateCoverLetterCommand cmd) {
+        enforceCoverLetterLimit(ownerId);
         if (isBlank(cmd.jobDescription()) && isBlank(cmd.targetRole())) {
             throw DomainException.invalid("Job description or target role is required to generate a cover letter.");
         }
@@ -279,7 +293,14 @@ public class CoverLetterService implements DataParticipant {
         );
 
         ResumeContent resumeContent = resolvedResume != null ? resolvedResume.content() : null;
-        CoverLetterContent base = buildInitialContentFromResumeAndAccount(ownerId, resumeContent, cmd.companyDetails(), cmd.recipient());
+        String resolvedCompanyName = CoverLetterTextSanitizer.cleanCompanyName(cmd.companyName(), cmd.companyDetails());
+        String resolvedCompanyAddress = CoverLetterTextSanitizer.cleanCompanyAddress(cmd.companyAddress(), cmd.companyDetails(), resolvedCompanyName);
+        String cleanCompanyDetails = CoverLetterTextSanitizer.cleanCompanyDetails(resolvedCompanyName, resolvedCompanyAddress, cmd.companyDetails());
+        String cleanRole = CoverLetterTextSanitizer.cleanRoleTitle(cmd.targetRole(), cmd.jobDescription(), resumeContent);
+
+        CoverLetterContent base = buildInitialContentFromResumeAndAccount(
+            ownerId, resumeContent, resolvedCompanyName, resolvedCompanyAddress, cleanCompanyDetails, cmd.recipient()
+        );
 
         UUID letterId = UuidV7.next();
         UUID v1Id = UuidV7.next();
@@ -287,7 +308,8 @@ public class CoverLetterService implements DataParticipant {
         List<ResumeChangeLogItem> changeLog = new ArrayList<>();
 
         Optional<CoverLetterAiAssistPort.GeneratedLetterBody> aiResult = aiAssistPort.generateCoverLetterBody(
-            ownerId, letterId, base, resumeContent, cmd.targetRole(), cmd.jobDescription(), cmd.companyDetails(), cmd.tone()
+            ownerId, letterId, base, resumeContent, cleanRole, cmd.jobDescription(),
+            resolvedCompanyName, cmd.companyDetails(), cmd.tone()
         );
 
         String bodyText;
@@ -295,41 +317,36 @@ public class CoverLetterService implements DataParticipant {
         String closing = base.closing();
         if (aiResult.isPresent() && !isBlank(aiResult.get().coverBody())) {
             aiEnhanced = true;
-            bodyText = aiResult.get().coverBody().strip();
-            if (!isBlank(aiResult.get().salutation())) salutation = aiResult.get().salutation().strip();
-            if (!isBlank(aiResult.get().closing())) closing = aiResult.get().closing().strip();
+            bodyText = CoverLetterTextSanitizer.cleanProseBody(aiResult.get().coverBody(), cmd.companyDetails(), resolvedCompanyName);
+            salutation = CoverLetterTextSanitizer.cleanSalutation(aiResult.get().salutation(), base.recipient());
+            closing = CoverLetterTextSanitizer.cleanClosing(aiResult.get().closing());
             changeLog.add(new ResumeChangeLogItem(
                 "AI_DRAFT",
                 "AI-drafted cover letter",
                 !isBlank(aiResult.get().changeSummary())
                     ? aiResult.get().changeSummary()
-                    : "Drafted tailored cover letter from your resume and job description.",
+                    : "Drafted tailored 3–4 paragraph cover letter mapped to priority JD requirements.",
                 "", ""
             ));
         } else {
             bodyText = generatorEngine.generateBaselineBody(
-                base, resumeContent, cmd.targetRole(), cmd.jobDescription(), cmd.companyDetails(), cmd.tone()
+                base, resumeContent, cleanRole, cmd.jobDescription(), cmd.companyDetails(), cmd.tone()
             );
             changeLog.add(new ResumeChangeLogItem(
                 "DRAFT",
-                "Tailored 3-paragraph draft",
+                "Tailored cover letter draft",
                 resolvedResume != null
-                    ? "Drafted 3-paragraph cover letter grounded in your uploaded resume and target JD."
-                    : "Drafted 3-paragraph cover letter tailored to your target job description.",
+                    ? "Drafted concise 250–350 word cover letter mapping JD requirements to verified resume evidence."
+                    : "Drafted concise cover letter tailored to your target role and job description.",
                 "", ""
             ));
         }
 
-        CoverLetterContent finalContent = new CoverLetterContent(
-            base.fullName(), base.email(), base.phone(), base.location(), base.linkedinUrl(),
-            base.date(), base.recipient(), base.companyDetails(),
-            salutation, bodyText, closing
-        ).normalized();
-
-        CoverLetterScoreResult score = generatorEngine.scoreCoverLetter(finalContent, cmd.targetRole(), cmd.jobDescription());
-        String finalTitle = !isBlank(cmd.title())
-            ? cmd.title().strip()
-            : deriveTitle(finalContent, cmd.targetRole(), "Cover Letter");
+        CoverLetterContent finalContent = base.withLetterText(salutation, bodyText, closing);
+        CoverLetterScoreResult score = generatorEngine.scoreCoverLetter(finalContent, cleanRole, cmd.jobDescription());
+        String finalTitle = CoverLetterTextSanitizer.sanitizeProvidedTitle(
+            cmd.title(), cleanRole, resolvedCompanyName, "Cover Letter"
+        );
 
         CoverLetterEntity entity = new CoverLetterEntity();
         entity.setId(letterId);
@@ -341,7 +358,7 @@ public class CoverLetterService implements DataParticipant {
         entity.setCurrentVersionId(v1Id);
         entity.setCurrentContent(finalContent);
         entity.setSchemaVersion(1);
-        entity.setTargetRole(truncateNullable(cmd.targetRole(), 150));
+        entity.setTargetRole(truncateNullable(!cleanRole.isBlank() ? cleanRole : cmd.targetRole(), 150));
         entity.setTargetJobDescription(cmd.jobDescription());
         entity.setTargetJobUrl(truncateNullable(cmd.jobLink(), 500));
         entity.setSourceResumeId(cmd.sourceResumeId());
@@ -359,6 +376,7 @@ public class CoverLetterService implements DataParticipant {
 
     @Transactional
     public CoverLetterDetailView importOldLetter(UUID ownerId, ImportCoverLetterCommand cmd) {
+        enforceCoverLetterLimit(ownerId);
         CoverLetterTemplateDefinition tpl = requireValidTemplate(cmd.templateCode());
         ParsedOldLetterSource parsed = resolveOldLetterSource(
             ownerId, cmd.fileId(), cmd.uploadedBytes(), cmd.mimeType(), cmd.fileName(), cmd.rawText()
@@ -368,9 +386,10 @@ public class CoverLetterService implements DataParticipant {
 
         UUID letterId = UuidV7.next();
         UUID v1Id = UuidV7.next();
-        String finalTitle = !isBlank(cmd.title())
-            ? cmd.title().strip()
-            : deriveTitle(content, cmd.targetRole(), stripExtension(parsed.fileName()));
+        String cleanRole = CoverLetterTextSanitizer.cleanRoleTitle(cmd.targetRole(), cmd.jobDescription(), null);
+        String finalTitle = CoverLetterTextSanitizer.sanitizeProvidedTitle(
+            cmd.title(), cleanRole, content.resolvedCompanyName(), stripExtension(parsed.fileName())
+        );
 
         CoverLetterEntity entity = new CoverLetterEntity();
         entity.setId(letterId);
@@ -397,6 +416,7 @@ public class CoverLetterService implements DataParticipant {
 
     @Transactional
     public ImproveCoverLetterView improveOldLetter(UUID ownerId, ImproveCoverLetterCommand cmd) {
+        enforceCoverLetterLimit(ownerId);
         CoverLetterTemplateDefinition tpl = requireValidTemplate(cmd.templateCode());
         ParsedOldLetterSource oldSource = resolveOldLetterSource(
             ownerId, cmd.oldLetterFileId(), cmd.oldLetterBytes(), cmd.oldLetterMimeType(), cmd.oldLetterFileName(), cmd.oldLetterText()
@@ -407,9 +427,24 @@ public class CoverLetterService implements DataParticipant {
 
         CoverLetterContent oldContent = prefillFromAccount(ownerId, oldSource.content());
         ResumeContent resumeContent = optionalResume != null ? optionalResume.content() : null;
+        String rawCompanyContext = !isBlank(cmd.companyDetails()) ? cmd.companyDetails() : oldContent.companyDetails();
+        String resolvedCompanyName = CoverLetterTextSanitizer.cleanCompanyName(
+            !isBlank(cmd.companyName()) ? cmd.companyName() : oldContent.companyName(),
+            rawCompanyContext
+        );
+        String resolvedCompanyAddress = CoverLetterTextSanitizer.cleanCompanyAddress(
+            !isBlank(cmd.companyAddress()) ? cmd.companyAddress() : oldContent.companyAddress(),
+            rawCompanyContext,
+            resolvedCompanyName
+        );
+        String cleanCompanyDetails = CoverLetterTextSanitizer.cleanCompanyDetails(
+            resolvedCompanyName, resolvedCompanyAddress, rawCompanyContext
+        );
+        String cleanRole = CoverLetterTextSanitizer.cleanRoleTitle(cmd.targetRole(), cmd.jobDescription(), resumeContent);
 
+        CoverLetterContent oldWithCompany = oldContent.withCompany(resolvedCompanyName, resolvedCompanyAddress, cleanCompanyDetails);
         ImproveOutcome baselineOutcome = generatorEngine.improveOldLetter(
-            oldContent, resumeContent, cmd.targetRole(), cmd.jobDescription(), cmd.companyDetails(), cmd.tone()
+            oldWithCompany, resumeContent, cleanRole, cmd.jobDescription(), rawCompanyContext, cmd.tone()
         );
 
         UUID letterId = UuidV7.next();
@@ -419,33 +454,27 @@ public class CoverLetterService implements DataParticipant {
         boolean aiEnhanced = false;
 
         Optional<CoverLetterAiAssistPort.GeneratedLetterBody> aiPatch = aiAssistPort.improveOldCoverLetter(
-            ownerId, letterId, oldContent, resumeContent, cmd.targetRole(), cmd.jobDescription(), cmd.companyDetails(), cmd.tone()
+            ownerId, letterId, oldWithCompany, resumeContent, cleanRole, cmd.jobDescription(),
+            resolvedCompanyName, rawCompanyContext, cmd.tone()
         );
         if (aiPatch.isPresent() && !isBlank(aiPatch.get().coverBody())) {
             aiEnhanced = true;
             CoverLetterAiAssistPort.GeneratedLetterBody patch = aiPatch.get();
-            finalContent = new CoverLetterContent(
-                finalContent.fullName(),
-                finalContent.email(),
-                finalContent.phone(),
-                finalContent.location(),
-                finalContent.linkedinUrl(),
-                finalContent.date(),
-                finalContent.recipient(),
-                finalContent.companyDetails(),
-                !isBlank(patch.salutation()) ? patch.salutation().strip() : finalContent.salutation(),
-                patch.coverBody().strip(),
-                !isBlank(patch.closing()) ? patch.closing().strip() : finalContent.closing()
-            ).normalized();
+            String cleanedAiBody = CoverLetterTextSanitizer.cleanProseBody(patch.coverBody(), rawCompanyContext, resolvedCompanyName);
+            finalContent = finalContent.withLetterText(
+                CoverLetterTextSanitizer.cleanSalutation(patch.salutation(), finalContent.recipient()),
+                cleanedAiBody,
+                CoverLetterTextSanitizer.cleanClosing(patch.closing())
+            );
             if (!isBlank(patch.changeSummary())) {
                 changeLog.add(0, new ResumeChangeLogItem("AI_REWRITE", "AI rewrite", patch.changeSummary(), "", ""));
             }
         }
 
-        CoverLetterScoreResult afterScore = generatorEngine.scoreCoverLetter(finalContent, cmd.targetRole(), cmd.jobDescription());
-        String finalTitle = !isBlank(cmd.title())
-            ? cmd.title().strip()
-            : deriveTitle(finalContent, cmd.targetRole(), "Improved Cover Letter");
+        CoverLetterScoreResult afterScore = generatorEngine.scoreCoverLetter(finalContent, cleanRole, cmd.jobDescription());
+        String finalTitle = CoverLetterTextSanitizer.sanitizeProvidedTitle(
+            cmd.title(), cleanRole, resolvedCompanyName, "Improved Cover Letter"
+        );
 
         CoverLetterEntity entity = new CoverLetterEntity();
         entity.setId(letterId);
@@ -457,7 +486,7 @@ public class CoverLetterService implements DataParticipant {
         entity.setCurrentVersionId(v1Id);
         entity.setCurrentContent(finalContent);
         entity.setSchemaVersion(1);
-        entity.setTargetRole(truncateNullable(cmd.targetRole(), 150));
+        entity.setTargetRole(truncateNullable(!cleanRole.isBlank() ? cleanRole : cmd.targetRole(), 150));
         entity.setTargetJobDescription(cmd.jobDescription());
         entity.setTargetJobUrl(truncateNullable(cmd.jobLink(), 500));
         entity.setSourceResumeId(cmd.sourceResumeId());
@@ -481,26 +510,34 @@ public class CoverLetterService implements DataParticipant {
 
     public GenerateBodyResult generateBodyAssist(UUID ownerId, GenerateBodyCommand cmd) {
         CoverLetterContent current = cmd.content() != null ? cmd.content().normalized() : CoverLetterContent.empty();
+        String rawCompanyContext = !isBlank(cmd.companyDetails()) ? cmd.companyDetails() : current.companyDetails();
+        String resolvedCompanyName = CoverLetterTextSanitizer.cleanCompanyName(
+            !isBlank(cmd.companyName()) ? cmd.companyName() : current.companyName(),
+            rawCompanyContext
+        );
         ResumeSource optionalResume = resolveOptionalResume(
             ownerId, cmd.sourceResumeId(), null, null, null, null
         );
         ResumeContent resumeContent = optionalResume != null ? optionalResume.content() : null;
+        String cleanRole = CoverLetterTextSanitizer.cleanRoleTitle(cmd.targetRole(), cmd.jobDescription(), resumeContent);
 
         Optional<CoverLetterAiAssistPort.GeneratedLetterBody> aiResult = aiAssistPort.generateCoverLetterBody(
             ownerId, cmd.coverLetterId(), current, resumeContent,
-            cmd.targetRole(), cmd.jobDescription(), current.companyDetails(), cmd.tone()
+            cleanRole, cmd.jobDescription(), resolvedCompanyName, rawCompanyContext, cmd.tone()
         );
         if (aiResult.isPresent() && !isBlank(aiResult.get().coverBody())) {
+            String cleanedBody = CoverLetterTextSanitizer.cleanProseBody(aiResult.get().coverBody(), rawCompanyContext, resolvedCompanyName);
             return new GenerateBodyResult(
-                !isBlank(aiResult.get().salutation()) ? aiResult.get().salutation().strip() : current.salutation(),
-                aiResult.get().coverBody().strip(),
-                !isBlank(aiResult.get().closing()) ? aiResult.get().closing().strip() : current.closing(),
+                CoverLetterTextSanitizer.cleanSalutation(aiResult.get().salutation(), current.recipient()),
+                cleanedBody,
+                CoverLetterTextSanitizer.cleanClosing(aiResult.get().closing()),
                 true
             );
         }
 
+        CoverLetterContent base = current.withCompany(resolvedCompanyName, current.companyAddress(), current.companyDetails());
         String baseline = generatorEngine.generateBaselineBody(
-            current, resumeContent, cmd.targetRole(), cmd.jobDescription(), current.companyDetails(), cmd.tone()
+            base, resumeContent, cleanRole, cmd.jobDescription(), rawCompanyContext, cmd.tone()
         );
         return new GenerateBodyResult(current.salutation(), baseline, current.closing(), false);
     }
@@ -595,6 +632,13 @@ public class CoverLetterService implements DataParticipant {
 
     // --- Helpers ---
 
+    private void enforceCoverLetterLimit(UUID ownerId) {
+        long count = coverLetterRepo.countByUserIdAndDeletedAtIsNull(ownerId);
+        if (count >= MAX_COVER_LETTERS_PER_USER) {
+            throw new DomainException(ErrorCode.PLAN_LIMIT_REACHED, MAX_COVER_LETTERS_MESSAGE);
+        }
+    }
+
     private CoverLetterEntity requireOwned(UUID ownerId, UUID id) {
         return coverLetterRepo.findByIdAndUserIdAndDeletedAtIsNull(id, ownerId)
             .orElseThrow(() -> DomainException.missing("Cover letter"));
@@ -632,12 +676,18 @@ public class CoverLetterService implements DataParticipant {
 
         return new CoverLetterContent(
             name, email, c.phone(), location, c.linkedinUrl(),
-            c.date(), c.recipient(), c.companyDetails(), c.salutation(), c.coverBody(), c.closing()
+            c.date(), c.recipient(), c.companyDetails(), c.salutation(), c.coverBody(), c.closing(),
+            c.companyName(), c.companyAddress()
         ).normalized();
     }
 
     private CoverLetterContent buildInitialContentFromResumeAndAccount(
-            UUID ownerId, ResumeContent resume, String companyDetails, String recipient) {
+            UUID ownerId,
+            ResumeContent resume,
+            String companyName,
+            String companyAddress,
+            String cleanCompanyDetails,
+            String recipient) {
         String name = resume != null && resume.contact() != null ? resume.contact().fullName() : "";
         String email = resume != null && resume.contact() != null ? resume.contact().email() : "";
         String phone = resume != null && resume.contact() != null ? resume.contact().phone() : "";
@@ -649,7 +699,8 @@ public class CoverLetterService implements DataParticipant {
 
         CoverLetterContent base = new CoverLetterContent(
             name, email, phone, location, linkedin,
-            "", recipient, companyDetails, "", "", ""
+            "", recipient, cleanCompanyDetails, "", "", "",
+            companyName, companyAddress
         ).normalized();
         return prefillFromAccount(ownerId, base);
     }
@@ -739,7 +790,16 @@ public class CoverLetterService implements DataParticipant {
         layoutConfig.put("dividerStyle", s.dividerStyle().name());
         layoutConfig.put("density", s.density().name());
         layoutConfig.put("nameFontSizePt", s.nameFontSizePt());
+        layoutConfig.put("contactFontSizePt", CoverLetterTemplateCatalog.STANDARD_CONTACT_FONT_SIZE_PT);
         layoutConfig.put("bodyFontSizePt", s.bodyFontSizePt());
+        layoutConfig.put("lineSpacing", CoverLetterTemplateCatalog.STANDARD_LINE_SPACING);
+        layoutConfig.put("paragraphSpacingPt", CoverLetterTemplateCatalog.STANDARD_PARAGRAPH_SPACING_PT);
+        layoutConfig.put("marginPt", CoverLetterTemplateCatalog.STANDARD_MARGIN_PT);
+        layoutConfig.put("pageSize", CoverLetterTemplateCatalog.STANDARD_PAGE_SIZE);
+        layoutConfig.put("textAlign", "LEFT");
+        layoutConfig.put("maxPages", CoverLetterTemplateCatalog.MAX_PAGES);
+        layoutConfig.put("targetMinWords", CoverLetterTemplateCatalog.TARGET_MIN_WORDS);
+        layoutConfig.put("targetMaxWords", CoverLetterTemplateCatalog.TARGET_MAX_WORDS);
 
         return new TemplateView(
             def.code(),
@@ -830,16 +890,6 @@ public class CoverLetterService implements DataParticipant {
         return safeBase + ("DOCX".equals(format) ? ".docx" : ".pdf");
     }
 
-    private static String deriveTitle(CoverLetterContent c, String targetRole, String fallback) {
-        String name = c != null ? c.fullName() : "";
-        String company = c != null && !c.companyLines().isEmpty() ? c.companyLines().get(0) : "";
-        if (!name.isBlank() && !company.isBlank()) return name + " — " + company;
-        if (!name.isBlank() && !isBlank(targetRole)) return name + " — " + targetRole.strip();
-        if (!company.isBlank()) return company + " Cover Letter";
-        if (!isBlank(targetRole)) return targetRole.strip() + " Cover Letter";
-        return fallback;
-    }
-
     private static String stripExtension(String fileName) {
         if (fileName == null || fileName.isBlank()) return "Imported Cover Letter";
         int dot = fileName.lastIndexOf('.');
@@ -882,7 +932,9 @@ public class CoverLetterService implements DataParticipant {
         String jobLink,
         String companyDetails,
         Boolean prefillFromAccount,
-        CoverLetterContent content
+        CoverLetterContent content,
+        String companyName,
+        String companyAddress
     ) {}
 
     public record UpdateCoverLetterCommand(
@@ -894,7 +946,10 @@ public class CoverLetterService implements DataParticipant {
         String targetJobUrl,
         CoverLetterContent content,
         Boolean createVersionSnapshot,
-        String versionReason
+        String versionReason,
+        String companyName,
+        String companyAddress,
+        String companyDetails
     ) {}
 
     public record GenerateCoverLetterCommand(
@@ -904,6 +959,8 @@ public class CoverLetterService implements DataParticipant {
         String jobDescription,
         String jobLink,
         String companyDetails,
+        String companyName,
+        String companyAddress,
         String recipient,
         String tone,
         UUID sourceResumeId,
@@ -933,6 +990,8 @@ public class CoverLetterService implements DataParticipant {
         String jobDescription,
         String jobLink,
         String companyDetails,
+        String companyName,
+        String companyAddress,
         String tone,
         UUID oldLetterFileId,
         byte[] oldLetterBytes,
@@ -951,6 +1010,8 @@ public class CoverLetterService implements DataParticipant {
         CoverLetterContent content,
         String targetRole,
         String jobDescription,
+        String companyName,
+        String companyDetails,
         String tone,
         UUID sourceResumeId
     ) {}
